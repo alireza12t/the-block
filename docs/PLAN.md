@@ -1,6 +1,6 @@
 # The Block: buyer app plan
 
-Status: **mockups approved by Alireza (2026-12-12). Architecture and task list drafted, waiting for cold review and Alireza's approval.**
+Status: **plan approved by Alireza (2026-12-12). Phase 2 (build) in progress.**
 
 ## Who the buyer is
 
