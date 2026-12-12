@@ -75,8 +75,9 @@ final class AuctionStore {
     var networkProfile: NetworkProfile {
         didSet { conditions.profile = networkProfile }
     }
-    /// Whether simulated dealers answer the buyer's bids. Changes only through `resetDemo(rivalEnabled:)`.
-    private(set) var rivalEnabled: Bool
+    /// Whether simulated dealers answer the buyer's bids. Saved in the ledger with the bids it
+    /// applies to, and changed only through `resetDemo(rivalEnabled:)`.
+    var rivalEnabled: Bool { ledger.rivalEnabled }
 
     // MARK: Plumbing
 
@@ -105,6 +106,8 @@ final class AuctionStore {
     @ObservationIgnored private(set) var reconnectRefresh: Task<Void, Never>?
 
     /// - Parameters:
+    ///   - rivalEnabled: the preferred rival setting. A fresh or empty ledger takes it; a saved ledger
+    ///     with bids keeps its own (see `LedgerStore.open`).
     ///   - inventory: where the vehicles come from. Also the offline fallback (see `load()`).
     ///   - ledgerWriter: how an accepted action is written to disk. Tests inject one that fails.
     ///   - serviceFactory: builds the service. The default is a `SimulatedAuctionService` using `networkProfile`.
@@ -123,14 +126,13 @@ final class AuctionStore {
         self.network = network
         self.inventory = inventory
         self.networkProfile = networkProfile
-        self.rivalEnabled = rivalEnabled
         isOnline = network.isOnline
 
         let launchTime = clock.now
         now = launchTime
         nowMinute = Self.minute(of: launchTime)
         refreshedAt = launchTime
-        let opening = ledgerStore.open(now: launchTime, startEmpty: resetLedger)
+        let opening = ledgerStore.open(now: launchTime, startEmpty: resetLedger, rivalEnabled: rivalEnabled)
         ledger = opening.ledger
         notice = opening.notice
 
@@ -138,7 +140,6 @@ final class AuctionStore {
             ledger: opening.ledger,
             needsSave: opening.needsSave,
             savingEnabled: opening.savingEnabled,
-            rivalEnabled: rivalEnabled,
             clock: clock,
             write: ledgerWriter ?? { try ledgerStore.save($0) }
         )
@@ -231,6 +232,7 @@ final class AuctionStore {
     /// buyer still sees the lots (the offline banner explains the rest).
     func load() async {
         loadState = .loading
+        await backend.saveLaunchLedger()
         do {
             await apply(try await service.loadInventory())
             loadState = .loaded
@@ -308,30 +310,39 @@ final class AuctionStore {
             }
         }.value
 
-        if case .placed(let receipt) = outcome {
-            adopt(await backend.snapshot)
-            // The backend judged it at a time at least as late as anything on screen.
-            if receipt.acceptedAt > now { now = receipt.acceptedAt }
-            refreshStates(emitEvents: true)
-        }
+        var snapshot: AuctionBackend.Snapshot?
+        if case .placed = outcome { snapshot = await backend.snapshot }
+        var epochChanged = false
+        // Ticks skip this lot while it is in flight, so its next change is judged here with the
+        // request's result in the ledger, never without it.
+        inFlight[vehicleID] = nil
+        if let snapshot { epochChanged = adopt(snapshot) }
+        // The backend judged it at a time at least as late as anything on screen.
+        if case .placed(let receipt) = outcome, receipt.acceptedAt > now { now = receipt.acceptedAt }
+        refreshStates(emitEvents: !epochChanged)
         return outcome
     }
 
     /// Starts over: a new anchor now and an empty ledger. No events. Pass `rivalEnabled` to switch
     /// the other bidders: rival replies are replayed, not saved, so the setting can only change
-    /// together with an empty ledger. If the reset can't be saved, nothing changes and `notice` says so.
-    func resetDemo(rivalEnabled: Bool? = nil) async {
+    /// together with an empty ledger. If the reset can't be saved, nothing changes, `notice` says so,
+    /// and this returns false.
+    @discardableResult
+    func resetDemo(rivalEnabled: Bool? = nil) async -> Bool {
         do {
             adopt(try await backend.reset(rivalEnabled: rivalEnabled ?? self.rivalEnabled))
         } catch {
-            notice = "Couldn't restart the demo auctions on this device, so nothing changed."
-            return
+            notice = Self.restartFailedMessage
+            return false
         }
         now = clock.now
         notice = nil
         events = []
         refreshStates(emitEvents: false)
+        return true
     }
+
+    static let restartFailedMessage = "Couldn't restart the demo auctions on this device, so nothing changed."
 
     // MARK: The clock
 
@@ -354,15 +365,19 @@ final class AuctionStore {
 
     // MARK: Inside
 
-    /// Mirrors a backend snapshot, unless the store already has a newer one.
-    private func adopt(_ snapshot: AuctionBackend.Snapshot) {
-        guard snapshot.revision > revision else { return }
+    /// Mirrors a backend snapshot, unless the store already has a newer one. Returns true when it
+    /// came from a reset or re-anchor the store hadn't seen: the changes it brings are a fresh start,
+    /// not news, so the caller refreshes without events.
+    @discardableResult
+    private func adopt(_ snapshot: AuctionBackend.Snapshot) -> Bool {
+        guard snapshot.revision > revision else { return false }
+        let epochChanged = snapshot.epoch != epoch
         revision = snapshot.revision
         epoch = snapshot.epoch
-        if rivalEnabled != snapshot.rivalEnabled { rivalEnabled = snapshot.rivalEnabled }
         let anchorMoved = snapshot.ledger.anchor != ledger.anchor
         ledger = snapshot.ledger
         if anchorMoved { windows = schedule.windows(anchor: ledger.anchor) }
+        return epochChanged
     }
 
     private func apply(_ loaded: [Vehicle]) async {
@@ -376,7 +391,7 @@ final class AuctionStore {
         vehicles = scheduled
         vehiclesByID = Dictionary(uniqueKeysWithValues: scheduled.map { ($0.id, $0) })
         vehiclesReplaced = true
-        adopt(installed.snapshot)
+        let epochChanged = adopt(installed.snapshot)
         if installed.reanchored {
             notice = installed.clearedBids ? "Auctions restarted. Your earlier bids were cleared." : "Auctions restarted."
         }
@@ -384,7 +399,7 @@ final class AuctionStore {
         now = clock.now
         // On the first load there are no earlier states, so nothing is announced. On a refresh, a
         // change since the last tick (a rival reply, a lot ending) is announced as usual.
-        refreshStates(emitEvents: true)
+        refreshStates(emitEvents: !epochChanged)
     }
 
     private func window(for vehicle: Vehicle) -> AuctionWindow {
@@ -403,6 +418,11 @@ final class AuctionStore {
 
     /// Recomputes every lot at `now`, updates only the lots that changed, and (when asked) turns the
     /// changes into events. The first look at a lot never produces an event.
+    ///
+    /// When announcing, a lot with a request in flight keeps its last state: the backend may already
+    /// have accepted the request without the store knowing, and deriving the lot without it could
+    /// announce the wrong ending. `submit` refreshes it once the result is in. A reset (no events)
+    /// updates every lot, since an in-flight request is refused after it anyway.
     private func refreshStates(emitEvents: Bool) {
         refreshedAt = now
         var boxes: [String: LotBox] = [:]
@@ -411,6 +431,12 @@ final class AuctionStore {
         var facts: [String: LotListFacts] = [:]
         var prices: [String: Int] = [:]
         for vehicle in vehicles {
+            if emitEvents, inFlight[vehicle.id] != nil, let box = lotBoxes[vehicle.id] {
+                boxes[vehicle.id] = box
+                facts[vehicle.id] = LotListFacts(state: box.state, window: window(for: vehicle))
+                prices[vehicle.id] = box.state.currentBid ?? box.state.startingBid
+                continue
+            }
             let new = derive(vehicle, at: now)
             facts[vehicle.id] = LotListFacts(state: new, window: window(for: vehicle))
             prices[vehicle.id] = new.currentBid ?? new.startingBid

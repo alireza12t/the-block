@@ -33,9 +33,12 @@ extension NetworkProfile {
 
 /// Asks before wiping the demo. Used by Settings and the Mac menu.
 extension View {
-    func resetDemoConfirmation(isPresented: Binding<Bool>, store: AuctionStore) -> some View {
+    /// `onFailure` runs when the reset couldn't be saved (nothing changed, and `store.notice` says so).
+    func resetDemoConfirmation(isPresented: Binding<Bool>, store: AuctionStore, onFailure: @escaping @MainActor () -> Void = {}) -> some View {
         confirmationDialog("Reset demo auctions?", isPresented: isPresented, titleVisibility: .visible) {
-            Button("Reset demo auctions", role: .destructive) { Task { await store.resetDemo() } }
+            Button("Reset demo auctions", role: .destructive) {
+                Task { if !(await store.resetDemo()) { onFailure() } }
+            }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Every auction restarts from now and your bids are cleared. This can't be undone.")
@@ -43,7 +46,8 @@ extension View {
     }
 }
 
-/// Where Settings saves what the store reads at launch. `-networkProfile` fills the first one for a launch.
+/// Where Settings saves what the store reads at launch. `-networkProfile` fills the first one for a
+/// launch. The rival setting here is only the default for a fresh ledger: a saved ledger carries its own.
 enum SettingsKey {
     static let networkProfile = "networkProfile"
     static let rivalEnabled = "rivalEnabled"
@@ -57,6 +61,8 @@ struct SettingsView: View {
     @State private var confirmingReset = false
     /// The rival setting the buyer just picked, waiting for them to confirm the restart.
     @State private var pendingRival: Bool?
+    /// A restart couldn't be saved. The inventory's notice sits under this sheet, so say it here too.
+    @State private var restartFailed = false
 
     var body: some View {
         #if os(iOS)
@@ -141,7 +147,12 @@ struct SettingsView: View {
         .onChange(of: store.networkProfile) { _, profile in
             UserDefaults.standard.set(profile.rawValue, forKey: SettingsKey.networkProfile)
         }
-        .resetDemoConfirmation(isPresented: $confirmingReset, store: store)
+        .resetDemoConfirmation(isPresented: $confirmingReset, store: store) { restartFailed = true }
+        .alert("Couldn't restart", isPresented: $restartFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(AuctionStore.restartFailedMessage)
+        }
         .confirmationDialog(
             "Restart demo auctions?",
             isPresented: Binding(get: { pendingRival != nil }, set: { if !$0 { pendingRival = nil } }),
@@ -150,9 +161,11 @@ struct SettingsView: View {
         ) { rival in
             Button("Restart", role: .destructive) {
                 Task {
-                    await store.resetDemo(rivalEnabled: rival)
-                    // Saved only once the restart went through, so the next launch never replays these bids under another setting.
-                    UserDefaults.standard.set(store.rivalEnabled, forKey: SettingsKey.rivalEnabled)
+                    if await store.resetDemo(rivalEnabled: rival) {
+                        UserDefaults.standard.set(rival, forKey: SettingsKey.rivalEnabled)
+                    } else {
+                        restartFailed = true
+                    }
                 }
             }
             Button("Cancel", role: .cancel) {}

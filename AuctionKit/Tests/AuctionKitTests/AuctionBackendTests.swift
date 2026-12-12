@@ -36,10 +36,9 @@ struct AuctionBackendTests {
 
     private func backend(_ disk: FakeDisk, ledger: BuyerLedger? = nil, needsSave: Bool = false, rival: Bool = false) -> AuctionBackend {
         AuctionBackend(
-            ledger: ledger ?? BuyerLedger(anchor: clock.now),
+            ledger: ledger ?? BuyerLedger(anchor: clock.now, rivalEnabled: rival),
             needsSave: needsSave,
             savingEnabled: true,
-            rivalEnabled: rival,
             clock: clock,
             write: { try disk.write($0) }
         )
@@ -63,6 +62,7 @@ struct AuctionBackendTests {
         _ = await backend.install(vehicles, schedule: schedule)
         let (lot, minimum) = try liveLot(anchor: clock.now)
 
+        await backend.willSend(vehicleID: lot.id, epoch: 0)
         let result = await backend.receive(.bid(amount: minimum), vehicleID: lot.id, at: clock.now)
 
         guard case .success(let receipt) = result else { Issue.record("expected success, got \(result)"); return }
@@ -80,6 +80,7 @@ struct AuctionBackendTests {
         let before = await backend.snapshot
         disk.fail()
 
+        await backend.willSend(vehicleID: lot.id, epoch: 0)
         let result = await backend.receive(.bid(amount: minimum), vehicleID: lot.id, at: clock.now)
 
         #expect(result == .failure(.couldNotSave))
@@ -97,7 +98,7 @@ struct AuctionBackendTests {
         let result = await backend.receive(.bid(amount: minimum), vehicleID: lot.id, at: clock.now)
 
         #expect(reset.epoch == 1)
-        #expect(reset.rivalEnabled == false)
+        #expect(reset.ledger.rivalEnabled == false)
         #expect(result == .failure(.auctionsRestarted))
         #expect(await backend.snapshot.ledger.actions.isEmpty)
     }
@@ -107,25 +108,46 @@ struct AuctionBackendTests {
         let backend = backend(disk, rival: true)
         _ = await backend.install(vehicles, schedule: schedule)
         let (lot, minimum) = try liveLot(anchor: clock.now)
+        await backend.willSend(vehicleID: lot.id, epoch: 0)
         _ = await backend.receive(.bid(amount: minimum), vehicleID: lot.id, at: clock.now)
         let before = await backend.snapshot
+        #expect(before.ledger.actions.count == 1)
         disk.fail()
 
         await #expect(throws: AuctionServiceError.couldNotSave) { try await backend.reset(rivalEnabled: false) }
         #expect(await backend.snapshot == before)
     }
 
+    @Test func aRequestNobodySentIsRefused() async throws {
+        let backend = backend(FakeDisk())
+        _ = await backend.install(vehicles, schedule: schedule)
+        let (lot, minimum) = try liveLot(anchor: clock.now)
+
+        let result = await backend.receive(.bid(amount: minimum), vehicleID: lot.id, at: clock.now)
+
+        #expect(result == .failure(.serverUnavailable))
+        #expect(await backend.snapshot.ledger.actions.isEmpty)
+    }
+
+    @Test func theLaunchLedgerIsSavedOnceEvenWithoutAnInstall() async {
+        let disk = FakeDisk()
+        let backend = backend(disk, needsSave: true)
+        await backend.saveLaunchLedger()
+        await backend.saveLaunchLedger()
+        #expect(disk.writes == [BuyerLedger(anchor: clock.now, rivalEnabled: false)])
+    }
+
     @Test func theFirstInstallSavesTheLaunchLedgerAndReAnchorsWhenNothingIsLive() async throws {
         let disk = FakeDisk()
         let old = clock.now.addingTimeInterval(-30 * 24 * 3_600)
-        let stale = BuyerLedger(anchor: old, actions: [.bid(vehicleID: "A-0001", amount: 20_000, at: old)])
+        let stale = BuyerLedger(anchor: old, actions: [.bid(vehicleID: "A-0001", amount: 20_000, at: old)], rivalEnabled: false)
         let backend = backend(disk, ledger: stale)
 
         let installed = await backend.install(vehicles, schedule: schedule)
 
         #expect(installed.reanchored)
         #expect(installed.clearedBids)
-        #expect(installed.snapshot.ledger == BuyerLedger(anchor: clock.now))
+        #expect(installed.snapshot.ledger == BuyerLedger(anchor: clock.now, rivalEnabled: false))
         #expect(installed.snapshot.epoch == 1)
         #expect(disk.writes == [installed.snapshot.ledger])
         let again = await backend.install(vehicles, schedule: schedule)
@@ -139,6 +161,7 @@ struct AuctionBackendTests {
         _ = await backend.install(vehicles, schedule: schedule)
         let (lot, minimum) = try liveLot(anchor: clock.now)
 
+        await backend.willSend(vehicleID: lot.id, epoch: 0)
         let result = await backend.receive(.bid(amount: minimum), vehicleID: lot.id, at: clock.now.addingTimeInterval(-0.5))
 
         guard case .success(let receipt) = result else { Issue.record("expected success"); return }

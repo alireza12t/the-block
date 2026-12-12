@@ -1,5 +1,6 @@
 import AuctionKit
 import Foundation
+import os
 
 /// The ledger file: Application Support/TheBlock/ledger.json.
 struct LedgerStore: Sendable {
@@ -58,13 +59,23 @@ struct LedgerStore: Sendable {
         let notice: String?
     }
 
-    /// Reads the file for a launch at `now`. `startEmpty` ignores it and starts a fresh ledger (`-resetLedger`).
-    func open(now: Date, startEmpty: Bool) -> Opening {
-        let fresh = BuyerLedger(anchor: now)
+    /// Reads the file for a launch at `now`. `startEmpty` ignores it and starts a fresh ledger
+    /// (`-resetLedger`). `rivalEnabled` is the preferred rival setting: a fresh or empty ledger takes
+    /// it, but a ledger with bids keeps its own, so saved bids are never replayed under the other setting.
+    func open(now: Date, startEmpty: Bool, rivalEnabled: Bool) -> Opening {
+        let fresh = BuyerLedger(anchor: now, rivalEnabled: rivalEnabled)
         let loaded: Loaded = startEmpty ? .missing : load(now: now)
         switch loaded {
-        case .ledger(let saved):
-            return Opening(ledger: saved, needsSave: false, savingEnabled: true, notice: nil)
+        case .ledger(var saved):
+            guard saved.rivalEnabled != rivalEnabled else {
+                return Opening(ledger: saved, needsSave: false, savingEnabled: true, notice: nil)
+            }
+            guard saved.actions.isEmpty else {
+                Self.log.notice("Kept the saved rival setting (\(saved.rivalEnabled)): the saved bids were made with it.")
+                return Opening(ledger: saved, needsSave: false, savingEnabled: true, notice: nil)
+            }
+            saved.rivalEnabled = rivalEnabled
+            return Opening(ledger: saved, needsSave: true, savingEnabled: true, notice: nil)
         case .missing:
             return Opening(ledger: fresh, needsSave: true, savingEnabled: true, notice: nil)
         case .damaged(.some):
@@ -76,6 +87,8 @@ struct LedgerStore: Sendable {
             return Opening(ledger: fresh, needsSave: false, savingEnabled: false, notice: "Your saved bids couldn't be opened. Bids from this session won't be saved.")
         }
     }
+
+    private static let log = Logger(subsystem: "com.alireza12t.theblock", category: "LedgerStore")
 
     /// Creates the folder if needed and replaces the file in one atomic step.
     func save(_ ledger: BuyerLedger) throws {
