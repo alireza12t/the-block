@@ -5,6 +5,8 @@ import SwiftUI
 struct BuyNowSheet: View {
     let vehicle: Vehicle
     let flow: BidFlow
+    /// Closes the sheet from the detail screen once the purchase is made.
+    let onPlaced: () -> Void
 
     @Environment(AuctionStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -30,6 +32,7 @@ struct BuyNowSheet: View {
                         .foregroundStyle(BlockColor.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if title.isWarning { DetailTitleWarning(kind: title) }
                 BidSummaryCard {
                     BidSummaryRow(label: "Price") {
                         Text(AuctionFormat.price(state.buyNowPrice ?? 0)).font(.title3.bold()).foregroundStyle(BlockColor.ink)
@@ -39,7 +42,6 @@ struct BuyNowSheet: View {
                     }
                     BidSummaryRow(label: "Time left") { BidTimeLeftValue(state: state) }
                 }
-                if title.isWarning { DetailTitleWarning(kind: title) }
             } else {
                 ProgressView().frame(maxWidth: .infinity)
             }
@@ -77,9 +79,10 @@ struct BuyNowSheet: View {
     }
 
     private func send() {
+        guard !flow.isSubmitting else { return }
         AccessibilityNotification.Announcement("Buying").post()
         Task {
-            if await flow.submit(.buyNow, vehicleID: vehicle.id, store: store) { dismiss() }
+            if await flow.submit(.buyNow, vehicleID: vehicle.id, store: store) { onPlaced() }
         }
     }
 }

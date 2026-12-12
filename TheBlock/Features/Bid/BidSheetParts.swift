@@ -77,13 +77,13 @@ struct BidSummaryRow<Value: View>: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .firstTextBaseline) {
-                Text(label).foregroundStyle(BlockColor.ink2)
+                Text(label).foregroundStyle(BlockColor.ink2).accessibilityIdentifier("bid.summary.label")
                 Spacer(minLength: 12)
-                value.multilineTextAlignment(.trailing)
+                value.multilineTextAlignment(.trailing).accessibilityIdentifier("bid.summary.value")
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(label).foregroundStyle(BlockColor.ink2)
-                value
+                Text(label).foregroundStyle(BlockColor.ink2).accessibilityIdentifier("bid.summary.label")
+                value.accessibilityIdentifier("bid.summary.value")
             }
         }
         .font(.subheadline)

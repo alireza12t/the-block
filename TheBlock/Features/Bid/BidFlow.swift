@@ -32,12 +32,7 @@ final class BidFlow {
     /// How long "Placing bid…" stays on screen at least, so a fast reply doesn't flash the spinner for a few frames.
     @ObservationIgnored private let minimumSendingTime: Duration
 
-    /// 600 ms, or the number of milliseconds in the `THEBLOCK_SENDING_HOLD_MS` environment variable.
-    /// The UI test sets it so it can reliably catch the "Placing bid…" state; nothing else does.
-    static var defaultSendingTime: Duration {
-        let override = ProcessInfo.processInfo.environment["THEBLOCK_SENDING_HOLD_MS"].flatMap(Int.init)
-        return .milliseconds(override ?? 600)
-    }
+    nonisolated static let defaultSendingTime: Duration = .milliseconds(600)
 
     init(minimumSendingTime: Duration = BidFlow.defaultSendingTime) {
         self.minimumSendingTime = minimumSendingTime
@@ -81,11 +76,6 @@ final class BidFlow {
     /// Never throws, and keeps going if the caller is cancelled (the store's request does too).
     func submit(_ request: BidRequest, vehicleID: String, store: AuctionStore) async -> Bool {
         guard !isSubmitting else { return false }
-        // "Try again" must send what failed. If the lot moved and the amount changed, ask first.
-        if let failure, failure.canRetry, failure.request != request, case .bid(let amount) = request {
-            self.failure = Failure(message: BidCopy.amountChanged(to: amount), request: request, canRetry: false)
-            return false
-        }
         isSubmitting = true
         heldState = store.state(forVehicleID: vehicleID)
         failure = nil
@@ -104,6 +94,8 @@ final class BidFlow {
         case .placed(let receipt):
             selectedAmount = nil
             banner = BidCopy.successBanner(for: receipt, request: request)
+            // The lot may have ended while the spinner was held.
+            if let state = store.state(forVehicleID: vehicleID) { reconcile(with: state) }
             return finish(closing: true)
         case .failed(let error):
             let plan = BidFailurePlan.make(for: error, request: request, lot: store.state(forVehicleID: vehicleID))

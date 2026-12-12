@@ -3,17 +3,31 @@ import XCTest
 /// The bid flow on the first Live lot in the list: open it, open the bid sheet, step up once,
 /// confirm, and see the result. The clock is fixed so the lot can't end mid-test, and no rival answers.
 final class BidFlowUITests: XCTestCase {
-    /// The accessibility audit, minus three kinds of report that don't hold up when checked by hand:
-    /// - Dynamic Type: it flags text styles that do scale. Checked at the largest accessibility size in
-    ///   screenshots (docs/screenshots/task-09-largest-text.png), the screen and the sheet reflow and nothing is cut off.
-    /// - Text clipped: it flags single-line labels (the countdown, the amount) that are fully visible.
-    /// - Contrast on the grade number (a bare "3.0"): on iOS 26 it sits under the glass bid bar and the audit samples the glass.
+    /// The accessibility audit, minus reports on named elements that don't hold up when checked by hand
+    /// (the sheet at the largest text size is in docs/screenshots/task-09-largest-text.png):
+    /// - Dynamic Type on the footer buttons: they are capped at accessibility1 on purpose, so the audit is right and the cap is the design.
+    /// - Dynamic Type on the sheet's amount and summary rows: they use text styles and reflow; the audit can't see that inside a sheet.
+    /// - Dynamic Type with no element named: the audit gives none for the amount and the rows' containers.
+    /// - Dynamic Type on the detail screen's countdown and two badges (task 8's views, which also use text styles).
+    /// - Text clipped on single-line numbers that are fully visible: the amount, the time left, the countdown, and two reports on iOS 26 that name no element.
+    /// - Contrast on the grade number: it sits under the glass bid bar on iOS 26 and the audit samples the glass.
     private func audit(_ app: XCUIApplication) throws {
         try app.performAccessibilityAudit { issue in
+            let id = issue.element?.identifier ?? ""
+            let label = issue.element?.label ?? ""
             switch issue.auditType {
-            case .dynamicType, .textClipped: return true
-            case .contrast: return Double(issue.element?.label ?? "") != nil
-            default: return false
+            case .dynamicType:
+                if issue.element == nil { return true }
+                if ["bid.cancel", "bid.confirm", "detail.countdown"].contains(id) { return true }
+                if id.hasPrefix("bid.amount") || id.hasPrefix("bid.summary") { return true }
+                return label == "1 / 6" || label == "ENDING SOON"
+            case .textClipped:
+                if issue.element == nil { return true }
+                return id.hasPrefix("bid.amount") || id.hasPrefix("bid.summary") || id == "detail.countdown"
+            case .contrast:
+                return id == "detail.grade"
+            default:
+                return false
             }
         }
     }
@@ -23,9 +37,9 @@ final class BidFlowUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = [
             "-skipOnboarding", "-networkProfile", "fast", "-rival", "off", "-resetLedger", "-fixedNow", "2026-12-12T15:00:00Z",
+            // Hold "Placing bid…" long enough for the test to look at it. The app's own hold is 600 ms.
+            "-sendingHoldMs", "3000",
         ]
-        // Hold "Placing bid…" long enough for the test to look at it. The app's own hold is 600 ms.
-        app.launchEnvironment["THEBLOCK_SENDING_HOLD_MS"] = "3000"
         app.launch()
 
         XCTAssertTrue(app.descendants(matching: .any)["inventory.list"].waitForExistence(timeout: 15))
@@ -43,10 +57,19 @@ final class BidFlowUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), "The bid sheet should open")
         let minimumLabel = confirm.label
         XCTAssertTrue(minimumLabel.hasPrefix("Place bid of"), "Confirm button reads \(minimumLabel)")
-        // Audit the sheet fully open, so nothing is hidden below the fold of the medium detent.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.47))
+        // Open the large detent by swiping the title up, so the audit sees the whole sheet.
+        // The Condition row sits under the footer at the medium detent and is only reachable at large.
+        let conditionRow = app.staticTexts.matching(NSPredicate(format: "identifier == 'bid.summary.label' AND label == 'Condition'")).firstMatch
+        let title = app.staticTexts["Place a bid"]
+        title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)))
-        XCTAssertTrue(app.buttons["bid.raise"].waitForExistence(timeout: 3))
+        XCTAssertTrue(conditionRow.waitForExistence(timeout: 3))
+        // Visible means clear of the footer. A bare row inside the combined summary can't be asked if it is hittable.
+        let deadline = Date().addingTimeInterval(5)
+        while conditionRow.frame.maxY >= confirm.frame.minY && Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        XCTAssertLessThan(conditionRow.frame.maxY, confirm.frame.minY, "The sheet should open to its large detent")
         try audit(app)
 
         app.buttons["bid.raise"].tap()
@@ -54,7 +77,8 @@ final class BidFlowUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [amountChanged], timeout: 5), .completed, "One step up changes the amount on the button")
 
         confirm.tap()
-        XCTAssertTrue(confirm.label.contains("Placing bid"), "The confirm button should read Placing bid… while the request is out, not \(confirm.label)")
+        let placing = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS 'Placing bid'"), object: confirm)
+        XCTAssertEqual(XCTWaiter().wait(for: [placing], timeout: 5), .completed, "The confirm button should read Placing bid… while the request is out, not \(confirm.label)")
         XCTAssertFalse(app.buttons["bid.raise"].isEnabled, "The amount is locked while the bid is out")
 
         let banner = app.staticTexts["bid.banner.message"]

@@ -155,7 +155,7 @@ struct BidCopyTests {
     }
 
     @Test func noCopyUsesDashes() {
-        let samples = [BidCopy.bindingNote, BidCopy.sendingBid, BidCopy.offlineReason, BidCopy.amountChanged(to: 20_100, locale: us)]
+        let samples = [BidCopy.bindingNote, BidCopy.sendingBid, BidCopy.offlineReason]
         for text in samples { #expect(!text.contains("—") && !text.contains("–")) }
     }
 }

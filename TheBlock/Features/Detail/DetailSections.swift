@@ -79,6 +79,7 @@ struct DetailConditionSection: View {
         return layout {
             VStack(spacing: 0) {
                 Text(AuctionFormat.gradeNumber(vehicle.conditionGrade)).font(.title2.bold())
+                    .accessibilityIdentifier("detail.grade")
                 Text("of 5").font(.caption2).foregroundStyle(BlockColor.ink2)
             }
             .foregroundStyle(BlockColor.ink)
