@@ -44,3 +44,5 @@ Effort was left at each model's default until 18:57, when Alireza asked about it
 | QA and the first-time dealer usability pass | Sonnet | medium |
 
 Rule from the brief: if a cheap model fails review twice, move up one model and log it here.
+| 19:10 | PR 1 (scaffold and CI) built by Sonnet in about 24 min: CI green on macos-26 with Xcode 26.6, 8 package tests, iOS 18.6 and Mac builds. Reviewer (Sonnet, high) approved, with 2 small hardening items (silent image URL drop, URL rewrite edge cases) handed to task 6. Lead merged | Builder (Sonnet), Reviewer (Sonnet), Lead | |
+| 19:08 | Tasks 2 and 3 (Opus, high) and task 6 (Sonnet, medium) started in parallel on top of task 1's branch, to keep pace | Lead | Alireza asked for more parallel work |
