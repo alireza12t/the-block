@@ -82,7 +82,13 @@ public struct Vehicle: Decodable, Sendable, Identifiable, Hashable {
         reservePrice = try c.decodeIfPresent(Int.self, forKey: .reservePrice)
         buyNowPrice = try c.decodeIfPresent(Int.self, forKey: .buyNowPrice)
         let rawImages = try c.decode([String].self, forKey: .imageURLs)
-        imageURLs = rawImages.compactMap { Vehicle.pngURL(from: $0) }
+        imageURLs = try rawImages.map { raw in
+            guard let url = Vehicle.pngURL(from: raw) else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .imageURLs, in: c, debugDescription: "Bad image URL: \(raw)")
+            }
+            return url
+        }
         sellingDealership = try c.decode(String.self, forKey: .sellingDealership)
         lot = try c.decode(String.self, forKey: .lot)
         currentBid = try c.decodeIfPresent(Int.self, forKey: .currentBid)
@@ -94,8 +100,14 @@ public struct Vehicle: Decodable, Sendable, Identifiable, Hashable {
     /// placehold.co serves SVG by default, which iOS can't draw. Adding `.png` to the path fixes it.
     static func pngURL(from string: String) -> URL? {
         guard var parts = URLComponents(string: string) else { return nil }
-        if parts.host == "placehold.co", !parts.path.hasSuffix(".png") {
-            parts.path += ".png"
+        if parts.host?.lowercased() == "placehold.co" {
+            var path = parts.path
+            while path.hasSuffix("/") { path.removeLast() }
+            let last = (path as NSString).lastPathComponent
+            if let dot = last.lastIndex(of: "."), dot != last.startIndex {
+                path = String(path.dropLast(last.count - last.distance(from: last.startIndex, to: dot)))
+            }
+            parts.path = path + ".png"
         }
         return parts.url
     }
