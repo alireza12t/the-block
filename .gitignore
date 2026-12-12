@@ -4,3 +4,12 @@ node_modules/
 .DS_Store
 *.log
 *.bak
+
+# Xcode / SwiftPM
+DerivedData/
+build/
+xcuserdata/
+*.xcuserstate
+.build/
+.swiftpm/
+.worktrees/

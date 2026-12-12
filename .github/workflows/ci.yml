@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# macos-26 (arm64) ships Xcode 26.0.1 to 26.6 and iOS 26.x simulators.
+# Source: actions/runner-images images/macos/macos-26-arm64-Readme.md
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+
+jobs:
+  package-tests:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: swift test
+        working-directory: AuctionKit
+        run: swift test
+
+  app:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for iOS Simulator
+        run: >
+          xcodebuild build -project TheBlock.xcodeproj -scheme TheBlock
+          -destination 'generic/platform=iOS Simulator'
+          CODE_SIGNING_ALLOWED=NO
+      - name: Build for macOS
+        run: >
+          xcodebuild build -project TheBlock.xcodeproj -scheme TheBlock
+          -destination 'platform=macOS'
+          CODE_SIGNING_ALLOWED=NO
+      - name: Unit tests on iOS Simulator
+        run: >
+          xcodebuild test -project TheBlock.xcodeproj -scheme TheBlock
+          -destination 'platform=iOS Simulator,name=iPhone 17'
+          -only-testing:TheBlockTests
+          CODE_SIGNING_ALLOWED=NO
