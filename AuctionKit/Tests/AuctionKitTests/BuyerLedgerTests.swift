@@ -39,13 +39,21 @@ struct BuyerLedgerTests {
     /// Pins the saved file's shape. Changing it breaks ledgers already on devices.
     @Test func goldenJSON() throws {
         let anchor = Date(timeIntervalSinceReferenceDate: 800_000_000)
-        var ledger = BuyerLedger(anchor: anchor)
+        var ledger = BuyerLedger(anchor: anchor, rivalEnabled: false)
         ledger.append(.bid(vehicleID: "a", amount: 20_100, at: anchor))
         ledger.append(.buyNow(vehicleID: "a", at: anchor.addingTimeInterval(5.5)))
-        let golden = #"{"actions":[{"bid":{"amount":20100,"at":800000000,"vehicleID":"a"}},{"buyNow":{"at":800000005.5,"vehicleID":"a"}}],"anchor":800000000}"#
+        let golden = #"{"actions":[{"bid":{"amount":20100,"at":800000000,"vehicleID":"a"}},{"buyNow":{"at":800000005.5,"vehicleID":"a"}}],"anchor":800000000,"rivalEnabled":false}"#
         let encoded = try BuyerLedger.jsonEncoder.encode(ledger)
         #expect(String(decoding: encoded, as: UTF8.self) == golden)
         #expect(try BuyerLedger.jsonDecoder.decode(BuyerLedger.self, from: Data(golden.utf8)) == ledger)
+    }
+
+    /// A ledger saved before `rivalEnabled` was added still reads, with the rival on as it was then.
+    @Test func olderFilesReadWithTheRivalOn() throws {
+        let anchor = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        let old = #"{"actions":[{"bid":{"amount":20100,"at":800000000,"vehicleID":"a"}}],"anchor":800000000}"#
+        let decoded = try BuyerLedger.jsonDecoder.decode(BuyerLedger.self, from: Data(old.utf8))
+        #expect(decoded == BuyerLedger(anchor: anchor, actions: [.bid(vehicleID: "a", amount: 20_100, at: anchor)], rivalEnabled: true))
     }
 
     @Test func datesKeepSubMillisecondPrecision() throws {

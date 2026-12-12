@@ -1,7 +1,6 @@
 import AuctionKit
 import Foundation
 import Observation
-import os
 
 /// What happened to a bid or Buy now, for the sheet that sent it.
 enum BidOutcome: Sendable, Equatable {
@@ -12,7 +11,8 @@ enum BidOutcome: Sendable, Equatable {
     case failed(AuctionServiceError)
 }
 
-/// The one source of truth for the screens.
+/// The one source of truth for the screens. The buyer's ledger lives in `AuctionBackend` (the
+/// pretend server); the store mirrors the snapshots it hands back and derives each lot from them.
 ///
 /// Reading: `vehicles`, `state(for:)` (changes only when a lot really changes, so it doesn't redraw
 /// every second), `now` (changes every second: only countdown labels should read it), `loadState`,
@@ -31,7 +31,8 @@ final class AuctionStore {
         case failed(AuctionServiceError)
     }
 
-    /// Everything a service needs from the store. Tests can build their own service from it.
+    /// Everything a service needs: the backend to hand arrived requests to, the clock, and the
+    /// current network settings. Tests can build their own service from it.
     struct ServiceDependencies: Sendable {
         let ledger: any LedgerAccess
         let clock: any AuctionClock
@@ -50,6 +51,7 @@ final class AuctionStore {
     /// Why the last refresh failed, or nil. The list on screen stays as it was.
     private(set) var refreshError: AuctionServiceError?
     private(set) var windows: [String: AuctionWindow] = [:]
+    /// The backend's ledger as of its last snapshot.
     private(set) var ledger: BuyerLedger
     /// Updated once a second. Only small countdown views should read it.
     private(set) var now: Date {
@@ -64,40 +66,48 @@ final class AuctionStore {
     /// A one-time message for the buyer (for example "Auctions restarted..."). Clear it with `dismissNotice()`.
     private(set) var notice: String?
     private(set) var events: [AuctionEvent] = []
+    /// Each lot's phase, window, Buy now and reserve: what the inventory list filters and orders by.
+    /// Replaced only when one of those changes, not on every bid or tick.
+    private(set) var listFacts = ListValues<LotListFacts>()
+    /// Each lot's current price, for the price sorts. Replaced when a price changes.
+    private(set) var listPrices = ListValues<Int>()
 
-    var networkProfile: NetworkProfile
-    var rivalEnabled: Bool {
-        didSet {
-            guard rivalEnabled != oldValue else { return }
-            refreshStates(emitEvents: false)
-        }
+    var networkProfile: NetworkProfile {
+        didSet { conditions.profile = networkProfile }
     }
+    /// Whether simulated dealers answer the buyer's bids. Saved in the ledger with the bids it
+    /// applies to, and changed only through `resetDemo(rivalEnabled:)`.
+    var rivalEnabled: Bool { ledger.rivalEnabled }
 
     // MARK: Plumbing
 
     @ObservationIgnored private let clock: any AuctionClock
-    @ObservationIgnored private let ledgerStore: LedgerStore
     @ObservationIgnored private let network: any NetworkStatus
     @ObservationIgnored private let inventory: @Sendable () async throws -> [Vehicle]
-    @ObservationIgnored private var service: (any AuctionService)!
+    @ObservationIgnored private let backend: AuctionBackend
+    @ObservationIgnored private let service: any AuctionService
+    @ObservationIgnored private let conditions: NetworkConditions
     @ObservationIgnored private var schedule = AuctionSchedule(vehicles: [])
     @ObservationIgnored private var vehiclesByID: [String: Vehicle] = [:]
-    /// One small observable box per lot, so a change to one lot only redraws views that read that lot.
+    /// One small observable box per lot. A view that reads a lot through `state(for:)` is redrawn only
+    /// when that lot changes. The inventory list reads `listFacts` instead of every box.
     @ObservationIgnored private var lotBoxes: [String: LotBox] = [:]
-    /// Bumped by `resetDemo()` and by a re-anchor. A request sent before the bump is refused on arrival.
+    /// From the last snapshot adopted. A request carries the epoch it was sent in.
     @ObservationIgnored private var epoch = 0
-    @ObservationIgnored private var inFlightEpochs: [String: Int] = [:]
-    /// False when the saved file couldn't be read and couldn't be moved aside: we then leave it alone.
-    @ObservationIgnored private var savingEnabled = true
-    @ObservationIgnored private let writeLedger: @Sendable (BuyerLedger) throws -> Void
-    @ObservationIgnored private var checkedAnchorAtLaunch = false
-    @ObservationIgnored private var tickTask: Task<Void, Never>?
+    @ObservationIgnored private var revision = 0
+    /// The time the lot boxes were last derived at.
+    @ObservationIgnored private var refreshedAt: Date
+    /// Set when `vehicles` was replaced, so the list facts are republished even if they look the same.
+    @ObservationIgnored private var vehiclesReplaced = false
+    /// The once-a-second loop. Visible so tests can wait for it to finish after `stop()`.
+    @ObservationIgnored private(set) var tickTask: Task<Void, Never>?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     /// The refresh started when the connection came back, so tests can wait for it.
     @ObservationIgnored private(set) var reconnectRefresh: Task<Void, Never>?
-    @ObservationIgnored private let log = Logger(subsystem: "com.alireza12t.theblock", category: "AuctionStore")
 
     /// - Parameters:
+    ///   - rivalEnabled: the preferred rival setting. A fresh or empty ledger takes it; a saved ledger
+    ///     with bids keeps its own (see `LedgerStore.open`).
     ///   - inventory: where the vehicles come from. Also the offline fallback (see `load()`).
     ///   - ledgerWriter: how an accepted action is written to disk. Tests inject one that fails.
     ///   - serviceFactory: builds the service. The default is a `SimulatedAuctionService` using `networkProfile`.
@@ -113,55 +123,38 @@ final class AuctionStore {
         serviceFactory: ((ServiceDependencies) -> any AuctionService)? = nil
     ) {
         self.clock = clock
-        self.ledgerStore = ledgerStore
         self.network = network
         self.inventory = inventory
-        writeLedger = ledgerWriter ?? { try ledgerStore.save($0) }
         self.networkProfile = networkProfile
-        self.rivalEnabled = rivalEnabled
         isOnline = network.isOnline
 
         let launchTime = clock.now
         now = launchTime
         nowMinute = Self.minute(of: launchTime)
-        var startupNotice: String?
-        var needsSave = false
-        let loaded: LedgerStore.Loaded = resetLedger ? .missing : ledgerStore.load(now: launchTime)
-        switch loaded {
-        case .ledger(let saved):
-            ledger = saved
-        case .missing:
-            ledger = BuyerLedger(anchor: launchTime)
-            needsSave = true
-        case .damaged(let movedTo):
-            ledger = BuyerLedger(anchor: launchTime)
-            if movedTo != nil {
-                startupNotice = "Your saved bids couldn't be read, so they were cleared."
-                needsSave = true
-            } else {
-                // The damaged file is still in place. Don't write over it.
-                savingEnabled = false
-                startupNotice = "Your saved bids couldn't be read. Bids from this session won't be saved."
-            }
-        case .unreadable:
-            ledger = BuyerLedger(anchor: launchTime)
-            savingEnabled = false
-            startupNotice = "Your saved bids couldn't be opened. Bids from this session won't be saved."
-        }
-        notice = startupNotice
-        if needsSave { save() }
+        refreshedAt = launchTime
+        let opening = ledgerStore.open(now: launchTime, startEmpty: resetLedger, rivalEnabled: rivalEnabled)
+        ledger = opening.ledger
+        notice = opening.notice
 
-        let dependencies = ServiceDependencies(
-            ledger: ClosureLedgerAccess { [weak self] request, vehicleID, at in
-                await self?.receive(request, vehicleID: vehicleID, at: at) ?? .failure(.serverUnavailable)
-            },
+        let backend = AuctionBackend(
+            ledger: opening.ledger,
+            needsSave: opening.needsSave,
+            savingEnabled: opening.savingEnabled,
             clock: clock,
-            profile: { [weak self] in await self?.networkProfile ?? .realistic },
-            isOnline: { [weak self] in await self?.isOnline ?? false }
+            write: ledgerWriter ?? { try ledgerStore.save($0) }
         )
+        let conditions = NetworkConditions(profile: networkProfile, isOnline: network.isOnline)
+        let dependencies = ServiceDependencies(
+            ledger: backend,
+            clock: clock,
+            profile: { conditions.profile },
+            isOnline: { conditions.isOnline }
+        )
+        self.backend = backend
+        self.conditions = conditions
         service = serviceFactory?(dependencies) ?? SimulatedAuctionService(
             inventory: inventory,
-            ledger: dependencies.ledger,
+            ledger: backend,
             clock: clock,
             profile: dependencies.profile,
             isOnline: dependencies.isOnline
@@ -201,7 +194,10 @@ final class AuctionStore {
     /// The lot as of the last tick (and as of any accepted request). Reading it only watches this one
     /// lot, so a change to another lot doesn't redraw the caller.
     func state(for vehicle: Vehicle) -> LotState {
-        lotBoxes[vehicle.id]?.state ?? derive(vehicle, at: now)
+        if let state = state(forVehicleID: vehicle.id) { return state }
+        // Only a vehicle the store doesn't list gets here. Derived at the last refresh, not `now`,
+        // so the caller isn't redrawn every second.
+        return derive(vehicle, at: refreshedAt)
     }
 
     func state(forVehicleID id: String) -> LotState? {
@@ -236,12 +232,13 @@ final class AuctionStore {
     /// buyer still sees the lots (the offline banner explains the rest).
     func load() async {
         loadState = .loading
+        await backend.saveLaunchLedger()
         do {
-            apply(try await service.loadInventory())
+            await apply(try await service.loadInventory())
             loadState = .loaded
         } catch let error as AuctionServiceError where error == .offline {
             if let bundled = try? await inventory() {
-                apply(bundled)
+                await apply(bundled)
                 loadState = .loaded
             } else {
                 loadState = .failed(error)
@@ -269,7 +266,7 @@ final class AuctionStore {
         isRefreshing = true
         defer { isRefreshing = false }
         do {
-            apply(try await service.loadInventory())
+            await apply(try await service.loadInventory())
             refreshError = nil
         } catch let error as AuctionServiceError {
             refreshError = error
@@ -293,14 +290,14 @@ final class AuctionStore {
     private func submit(_ request: BidRequest, vehicleID: String) async -> BidOutcome {
         guard inFlight[vehicleID] == nil else { return .failed(.requestInProgress) }
         inFlight[vehicleID] = request
-        inFlightEpochs[vehicleID] = epoch
-        defer {
-            inFlight[vehicleID] = nil
-            inFlightEpochs[vehicleID] = nil
-        }
+        defer { inFlight[vehicleID] = nil }
 
-        let service = service!
-        let sent = Task<BidOutcome, Never> {
+        let service = service
+        let backend = backend
+        let sentIn = epoch
+        // Its own task, so it runs to the end even if the caller is cancelled.
+        let outcome = await Task<BidOutcome, Never> {
+            await backend.willSend(vehicleID: vehicleID, epoch: sentIn)
             do {
                 switch request {
                 case .bid(let amount): return .placed(try await service.placeBid(vehicleID: vehicleID, amount: amount))
@@ -311,22 +308,41 @@ final class AuctionStore {
             } catch {
                 return .failed(.serverUnavailable)
             }
-        }
-        return await sent.value
+        }.value
+
+        var snapshot: AuctionBackend.Snapshot?
+        if case .placed = outcome { snapshot = await backend.snapshot }
+        var epochChanged = false
+        // Ticks skip this lot while it is in flight, so its next change is judged here with the
+        // request's result in the ledger, never without it.
+        inFlight[vehicleID] = nil
+        if let snapshot { epochChanged = adopt(snapshot) }
+        // The backend judged it at a time at least as late as anything on screen.
+        if case .placed(let receipt) = outcome, receipt.acceptedAt > now { now = receipt.acceptedAt }
+        refreshStates(emitEvents: !epochChanged)
+        return outcome
     }
 
-    /// Starts over: a new anchor now and an empty ledger. No notice and no events.
-    func resetDemo() {
-        let resetAt = clock.now
-        epoch += 1
-        ledger = BuyerLedger(anchor: resetAt)
-        save()
-        windows = schedule.windows(anchor: ledger.anchor)
-        now = resetAt
+    /// Starts over: a new anchor now and an empty ledger. No events. Pass `rivalEnabled` to switch
+    /// the other bidders: rival replies are replayed, not saved, so the setting can only change
+    /// together with an empty ledger. If the reset can't be saved, nothing changes, `notice` says so,
+    /// and this returns false.
+    @discardableResult
+    func resetDemo(rivalEnabled: Bool? = nil) async -> Bool {
+        do {
+            adopt(try await backend.reset(rivalEnabled: rivalEnabled ?? self.rivalEnabled))
+        } catch {
+            notice = Self.restartFailedMessage
+            return false
+        }
+        now = clock.now
         notice = nil
         events = []
         refreshStates(emitEvents: false)
+        return true
     }
+
+    static let restartFailedMessage = "Couldn't restart the demo auctions on this device, so nothing changed."
 
     // MARK: The clock
 
@@ -349,69 +365,51 @@ final class AuctionStore {
 
     // MARK: Inside
 
-    /// A request has arrived at the "server": judge it and save it in one step, on the main actor.
-    /// The time used is the later of the arrival and the store's own `now`, so a tick that ran
-    /// just before can't make the saved action look older than what the screens already show.
-    private func receive(_ request: BidRequest, vehicleID: String, at arrival: Date) -> Result<BidReceipt, AuctionServiceError> {
-        if let sentIn = inFlightEpochs[vehicleID], sentIn != epoch {
-            return .failure(.auctionsRestarted)
-        }
-        guard let vehicle = vehiclesByID[vehicleID], let window = windows[vehicleID] else {
-            return .failure(.unknownVehicle)
-        }
-        let judgedAt = max(arrival, now)
-        var updated = ledger
-        let result = AuctionDesk.receive(
-            request, vehicle: vehicle, window: window, ledger: &updated, rival: RivalBidder(isEnabled: rivalEnabled), now: judgedAt
-        )
-        guard case .success = result else { return result }
-        // Write first. If the disk says no, the action isn't accepted.
-        if savingEnabled {
-            do {
-                try writeLedger(updated)
-            } catch {
-                log.error("Couldn't save the ledger: \(error.localizedDescription)")
-                return .failure(.couldNotSave)
-            }
-        }
-        ledger = updated
-        if judgedAt > now { now = judgedAt }
-        refreshStates(emitEvents: true)
-        return result
+    /// Mirrors a backend snapshot, unless the store already has a newer one. Returns true when it
+    /// came from a reset or re-anchor the store hadn't seen: the changes it brings are a fresh start,
+    /// not news, so the caller refreshes without events.
+    @discardableResult
+    private func adopt(_ snapshot: AuctionBackend.Snapshot) -> Bool {
+        guard snapshot.revision > revision else { return false }
+        let epochChanged = snapshot.epoch != epoch
+        revision = snapshot.revision
+        epoch = snapshot.epoch
+        let anchorMoved = snapshot.ledger.anchor != ledger.anchor
+        ledger = snapshot.ledger
+        if anchorMoved { windows = schedule.windows(anchor: ledger.anchor) }
+        return epochChanged
     }
 
-    private func apply(_ loaded: [Vehicle]) {
+    private func apply(_ loaded: [Vehicle]) async {
         let schedule = AuctionSchedule(vehicles: loaded)
-        self.schedule = schedule
-        unscheduled = schedule.malformed
         var seen: Set<String> = []
         let scheduled = loaded.filter { schedule.starts[$0.id] != nil && seen.insert($0.id).inserted }
+        let installed = await backend.install(scheduled, schedule: schedule)
 
-        let time = clock.now
-        if !checkedAnchorAtLaunch {
-            checkedAnchorAtLaunch = true
-            if let newAnchor = schedule.newAnchor(replacing: ledger.anchor, now: time) {
-                let hadBids = !ledger.actions.isEmpty
-                epoch += 1
-                ledger = BuyerLedger(anchor: newAnchor)
-                save()
-                notice = hadBids ? "Auctions restarted. Your earlier bids were cleared." : "Auctions restarted."
-            }
-        }
-
+        self.schedule = schedule
+        unscheduled = schedule.malformed
         vehicles = scheduled
         vehiclesByID = Dictionary(uniqueKeysWithValues: scheduled.map { ($0.id, $0) })
+        vehiclesReplaced = true
+        let epochChanged = adopt(installed.snapshot)
+        if installed.reanchored {
+            notice = installed.clearedBids ? "Auctions restarted. Your earlier bids were cleared." : "Auctions restarted."
+        }
         windows = schedule.windows(anchor: ledger.anchor)
-        now = time
+        now = clock.now
         // On the first load there are no earlier states, so nothing is announced. On a refresh, a
         // change since the last tick (a rival reply, a lot ending) is announced as usual.
-        refreshStates(emitEvents: true)
+        refreshStates(emitEvents: !epochChanged)
+    }
+
+    private func window(for vehicle: Vehicle) -> AuctionWindow {
+        windows[vehicle.id] ?? AuctionWindow(startsAt: .distantPast, endsAt: .distantPast)
     }
 
     private func derive(_ vehicle: Vehicle, at time: Date) -> LotState {
         LotState.derive(
             vehicle: vehicle,
-            window: windows[vehicle.id] ?? AuctionWindow(startsAt: .distantPast, endsAt: .distantPast),
+            window: window(for: vehicle),
             actions: ledger.actions(for: vehicle.id),
             rival: RivalBidder(isEnabled: rivalEnabled),
             now: time
@@ -420,12 +418,28 @@ final class AuctionStore {
 
     /// Recomputes every lot at `now`, updates only the lots that changed, and (when asked) turns the
     /// changes into events. The first look at a lot never produces an event.
+    ///
+    /// When announcing, a lot with a request in flight keeps its last state: the backend may already
+    /// have accepted the request without the store knowing, and deriving the lot without it could
+    /// announce the wrong ending. `submit` refreshes it once the result is in. A reset (no events)
+    /// updates every lot, since an in-flight request is refused after it anyway.
     private func refreshStates(emitEvents: Bool) {
+        refreshedAt = now
         var boxes: [String: LotBox] = [:]
         boxes.reserveCapacity(vehicles.count)
         var added: [AuctionEvent] = []
+        var facts: [String: LotListFacts] = [:]
+        var prices: [String: Int] = [:]
         for vehicle in vehicles {
+            if emitEvents, inFlight[vehicle.id] != nil, let box = lotBoxes[vehicle.id] {
+                boxes[vehicle.id] = box
+                facts[vehicle.id] = LotListFacts(state: box.state, window: window(for: vehicle))
+                prices[vehicle.id] = box.state.currentBid ?? box.state.startingBid
+                continue
+            }
             let new = derive(vehicle, at: now)
+            facts[vehicle.id] = LotListFacts(state: new, window: window(for: vehicle))
+            prices[vehicle.id] = new.currentBid ?? new.startingBid
             if let box = lotBoxes[vehicle.id] {
                 if box.state != new {
                     if emitEvents { added += AuctionEvent.changes(from: box.state, to: new) }
@@ -438,23 +452,17 @@ final class AuctionStore {
         }
         lotBoxes = boxes
         if !added.isEmpty { events = Array((events + added).suffix(200)) }
+        if let next = listFacts.replaced(with: facts, force: vehiclesReplaced) { listFacts = next }
+        if let next = listPrices.replaced(with: prices) { listPrices = next }
+        vehiclesReplaced = false
     }
 
     private func connectionChanged(online: Bool) {
         let wasOnline = isOnline
         isOnline = online
+        conditions.isOnline = online
         guard online, !wasOnline else { return }
         reconnectRefresh = Task { [weak self] in await self?.refresh() }
-    }
-
-    /// For the saves nobody is waiting on (first launch, reset, re-anchor). A failure is logged.
-    private func save() {
-        guard savingEnabled else { return }
-        do {
-            try writeLedger(ledger)
-        } catch {
-            log.error("Couldn't save the ledger: \(error.localizedDescription)")
-        }
     }
 }
 
@@ -465,19 +473,6 @@ private final class LotBox {
 
     init(_ state: LotState) {
         self.state = state
-    }
-}
-
-/// Lets a closure be the ledger the service talks to.
-private struct ClosureLedgerAccess: LedgerAccess {
-    let handler: @Sendable (BidRequest, String, Date) async -> Result<BidReceipt, AuctionServiceError>
-
-    init(handler: @escaping @Sendable (BidRequest, String, Date) async -> Result<BidReceipt, AuctionServiceError>) {
-        self.handler = handler
-    }
-
-    func receive(_ request: BidRequest, vehicleID: String, at now: Date) async -> Result<BidReceipt, AuctionServiceError> {
-        await handler(request, vehicleID, now)
     }
 }
 

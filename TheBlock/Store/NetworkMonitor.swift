@@ -1,5 +1,7 @@
+import AuctionKit
 import Network
 import Observation
+import Synchronization
 
 /// What the store needs to know about the connection. The real one wraps `NWPathMonitor`;
 /// tests use a fake that flips on command.
@@ -46,5 +48,25 @@ final class NetworkMonitor: NetworkStatus {
         guard online != isOnline else { return }
         isOnline = online
         onChange?(online)
+    }
+}
+
+/// The network settings the service reads on every call. Its own small object, so the service can
+/// be built before the store finishes initializing.
+final class NetworkConditions: Sendable {
+    private let state: Mutex<(profile: NetworkProfile, isOnline: Bool)>
+
+    init(profile: NetworkProfile, isOnline: Bool) {
+        state = Mutex((profile, isOnline))
+    }
+
+    var profile: NetworkProfile {
+        get { state.withLock { $0.profile } }
+        set { state.withLock { $0.profile = newValue } }
+    }
+
+    var isOnline: Bool {
+        get { state.withLock { $0.isOnline } }
+        set { state.withLock { $0.isOnline = newValue } }
     }
 }

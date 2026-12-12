@@ -1,6 +1,7 @@
 import AuctionKit
 import Foundation
 import Synchronization
+import Testing
 @testable import TheBlock
 
 @MainActor
@@ -194,11 +195,21 @@ final class Flag: Sendable {
     func set() { value.withLock { $0 = true } }
 }
 
-/// Polls until `condition` is true or two seconds pass.
+/// Collects what the code under test hands to a closure.
 @MainActor
-func waitUntil(_ condition: @MainActor () -> Bool) async {
+final class Recorded<Value> {
+    var values: [Value] = []
+}
+
+/// Polls until `condition` is true. After two seconds it gives up and fails the test.
+@MainActor
+func waitUntil(
+    _ condition: @MainActor () -> Bool,
+    sourceLocation: SourceLocation = #_sourceLocation
+) async {
     for _ in 0..<400 {
         if condition() { return }
         try? await Task.sleep(for: .milliseconds(5))
     }
+    Issue.record("Timed out waiting for a condition", sourceLocation: sourceLocation)
 }
