@@ -86,6 +86,13 @@
    "w": 1280,
    "h": 600,
    "title": "Liquid Glass with Reduce Transparency and Increase Contrast, title and damage states"
+  },
+  "Onboarding.dc.html": {
+   "x": 0,
+   "y": 6064,
+   "w": 1820,
+   "h": 1100,
+   "title": "Onboarding, Comfortable vs Compact, Settings"
   }
  },
  "order": [
@@ -99,7 +106,8 @@
   "SplitView.dc.html",
   "MyBids.dc.html",
   "Tokens.dc.html",
-  "GlassAccess.dc.html"
+  "GlassAccess.dc.html",
+  "Onboarding.dc.html"
  ],
  "notes": {
   "row1": {
@@ -136,7 +144,14 @@
    "w": 420,
    "size": "m",
    "fill": "blue",
-   "text": "Two kinds of buyers, one app\n\nTraditional dealer (prefers desktop, dislikes fiddly phone apps): the Mac and iPad layout is a first-class target, not a stretched phone. Plain words on every control (\"Bid $34,500\", not an icon). Grade, reserve and title explained in one line where they appear. A confirm step before any bid. Large text never breaks a layout. No gesture-only actions.\n\nTech-forward dealer (lives on the phone, hates missing a lot): Ending soonest is the default sort. Quick +$ chips on the bid sheet, two taps to bid. My bids tab shows winning or outbid at a glance. Outbid banner appears in-app straight away. Search takes VIN or lot. Mac keyboard shortcuts.\n\nBalance: one clean default for everyone, power features sit one tap away and never in the way. No separate simple or pro mode to maintain."
+   "text": "Two kinds of buyers, one app\n\nTraditional dealer (prefers desktop, dislikes fiddly phone apps): the Mac and iPad layout is a first-class target, not a stretched phone. Plain words on every control (\"Bid $34,500\", not an icon). Grade, reserve and title explained in one line where they appear. A confirm step before any bid. Large text never breaks a layout. No gesture-only actions.\n\nTech-forward dealer (lives on the phone, hates missing a lot): Ending soonest is the default sort. Quick +$ chips on the bid sheet, two taps to bid. My bids tab shows winning or outbid at a glance. Outbid banner appears in-app straight away. Search takes VIN or lot. Mac keyboard shortcuts.\n\nBalance: one clean default for everyone, power features sit one tap away and never in the way. Alireza's call: a one-time welcome screen lets each dealer pick Comfortable (big rows, plain words) or Compact (more cars on screen), changeable in Settings. It's one list with two densities, not two apps: bidding, alerts and accessibility stay identical."
+  },
+  "row5": {
+   "x": 0,
+   "y": 5764,
+   "text": "5. First launch and browsing view",
+   "kind": "title1",
+   "maxW": 1820
   }
  },
  "designSystems": []

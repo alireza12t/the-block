@@ -6,7 +6,7 @@ Status: **mockups approved by Alireza (2026-12-12). Architecture and task list d
 
 A used-car dealer (or their buyer) restocking the lot from other dealers' trade-ins. They buy for resale, so they care about price, condition and risk more than looks. They decide fast and often bid on several cars at once.
 
-There are two kinds, and the app has to work for both without a separate "simple" and "pro" mode:
+There are two kinds, and the app has to work for both. It stays one app (no separate "simple" and "pro" apps), with one choice the buyer makes on first launch:
 
 | | Traditional dealer | Tech-forward dealer |
 |---|---|---|
@@ -15,6 +15,8 @@ There are two kinds, and the app has to work for both without a separate "simple
 | How we serve them | A real Mac and iPad layout (not a stretched phone), labels on every button, grade, reserve and title explained in one line, Dynamic Type that never breaks the layout | Default sort "Ending soonest", +$ quick chips, a My bids tab, in-app outbid banner, Mac keyboard shortcuts |
 
 One clean default for everyone. Power features sit one tap away and never in the way.
+
+**Browsing view (Alireza's call).** A one-time welcome screen asks "How would you like to see cars?": **Comfortable** (preselected; big photo rows, about 1.5 cars per screen, every term spelled out: "Current bid", "Condition: Below average (2.0 of 5)", "Reserve met: this car will sell") or **Compact** (thumbnail rows, about 6 cars per screen, short forms: "246k km · ON · 2.0 Below avg"). Settings changes it any time (gear on iPhone and iPad, ⌘, on Mac). Only the Inventory and My bids rows change. Bidding, prices, alerts, confirm steps and VoiceOver labels (always full words) are the same in both, and at accessibility text sizes both use the same stacked row. Settings also holds "Reset demo auctions" and "Show welcome screen again". Launch arguments `-skipOnboarding` and `-browsingView compact|comfortable` keep UI tests and screenshots deterministic.
 
 ## Core jobs
 
@@ -69,7 +71,7 @@ The data's `auction_start` values have no time zone (2026-03-31 09:00 to 2026-04
 
 Then a plain shift: every start moves by `anchor - reference`, where **reference = 2026-04-03 12:57 Toronto** and the anchor is the moment of first launch. **Every auction runs 24 hours.** Measured on the data, right after launch: **65 ended, 30 live, 105 upcoming, and 3 end within 10 minutes**, so the demo shows endings straight away. The last auction ends about 4 days 7 hours after the anchor.
 
-**Re-anchor rule**: on launch, if no lot is live any more, the app re-anchors and clears bids (they're all on ended lots by then), with a one-line notice. "Reset demo auctions" does the same on demand, from the empty state and the Mac menu. The clock is injected everywhere, so tests and the UI test use a fixed time.
+**Re-anchor rule**: on launch, if no lot is live any more, the app re-anchors and clears bids (they're all on ended lots by then), with a one-line notice. "Reset demo auctions" does the same on demand, from Settings and the empty state (with a confirm). The clock is injected everywhere, so tests and the UI test use a fixed time.
 
 ## Risks and data facts (from a gap check against the spec)
 
@@ -147,6 +149,7 @@ Why this shape: it's easy to test (feed events and a time, check the result), a 
 - The store owns `now` (from the injected clock) and updates it once a second; views read `store.now` instead of `TimelineView`, so a fixed clock in tests freezes everything consistently. Each tick the store diffs lot states in memory: a lot newly outbid posts the banner, haptic and VoiceOver announcement once (never at launch), and lots that change phase move between the Live / Upcoming / Ended lists.
 - Search, filter and sort are a pure `InventoryQuery` in AuctionKit, with tests. Search covers the selected Live / Upcoming / Ended list; when it's empty, the empty state offers the other two.
 - The ledger file creates its folder, and a damaged file is set aside and replaced with an empty ledger instead of crashing.
+- `BrowsingView` (`comfortable` / `compact`) and `hasSeenWelcome` live in `@AppStorage`, overridable by launch arguments. Row views switch on it; nothing else reads it.
 - Layout: `TabView` (Inventory, My bids with a badge) on iPhone; `NavigationSplitView` on iPad and Mac. Bid and buy now are sheets (centered on iPad and Mac).
 - Newer looks behind one modifier each: `glassBar()` uses `.glassEffect` on iOS/macOS 26 and `.regularMaterial` before; `symbolDraw()` uses Draw On on 26 and a plain symbol before.
 
@@ -173,15 +176,15 @@ Each task is one branch (`task/NN-name`) and one PR into `main` on the fork. A f
 | 4 | **Simulated rival**: `RivalBidder` plugged into `derive` | Opus | Opus | 3 | Tests: golden hash values, about half the lots, delay range, ceiling on all three lot types, no reply in the last 30 s, no reply when off |
 | 5 | **Store and persistence**: `AuctionStore`, clock, once-a-second tick and diff, ledger file (folder, bad file), reset, re-anchor notice, launch arguments | Sonnet | Opus | 2, 4 | Unit tests: place, outbid once (not at launch), reset, relaunch against a temp file restores state |
 | 6 | **Design system, shell and query**: color assets, StatusBadge, formatters (CAD by locale, km, province), `glassBar` and `symbolDraw` modifiers, adaptive shell (TabView on iPhone, NavigationSplitView on iPad and Mac) with placeholder screens, `InventoryQuery` with tests | Sonnet | Sonnet | 1 (beside 2 to 4) | Query tests pass; shell runs on iPhone, iPad and Mac; token colors match the token board (light, dark) |
-| 7 | **Inventory**: list rows, search, Live / Upcoming / Ended switch, filter sheet, sort, empty states, combined VoiceOver row labels, rows that stack at large text | Sonnet | Sonnet | 5, 6 | Screenshots match board 1 in light, dark and largest text; search finds by make, model, VIN and lot |
+| 7 | **Inventory**: list rows in both browsing views (Comfortable and Compact), search, Live / Upcoming / Ended switch, filter sheet, sort, empty states, combined VoiceOver row labels, rows that stack at large text | Sonnet | Sonnet | 5, 6 | Screenshots match board 1 and board 5 (both views) in light, dark and largest text; search finds by make, model, VIN and lot |
 | 8 | **Vehicle detail**: photos with arrows and placeholder, status and price, condition with grade words, damage or "No damage reported", title warning, specs, seller, glass bid bar (buttons only), tab bar hidden | Sonnet | Sonnet | 7 | Screenshots match board 2; offline shows placeholders; VoiceOver labels on every section |
 | 9 | **Bid and buy now**: one-step bid sheet (stepper with adjustable action, chips, confirm), buy now sheet, can't-bid states, result banner, the bid flow UI test with `performAccessibilityAudit()`. **Minimum bar is done here.** | Sonnet | Opus | 8 | UI test passes on iPhone; audit passes; all bid states reachable |
-| 10 | **My bids and polish**: My bids tab with badge, outbid banner, haptics, symbol animations (Draw On, bounce, pulse; off with Reduce Motion), Mac menu commands and shortcuts | Sonnet | Sonnet | 9 | Screenshots of My bids; outbid shows once; Mac keyboard path works (⌘F, Return) |
+| 10 | **Welcome, Settings, My bids and polish**: first-launch welcome screen and Settings (browsing view, Reset demo, show welcome again; ⌘, on Mac), My bids tab with badge (rows follow the browsing view), outbid banner, haptics, symbol animations (Draw On, bounce, pulse; off with Reduce Motion), Mac menu commands and shortcuts | Sonnet | Sonnet | 9 | Welcome shows once and Settings switches the view live; a UI test picks Compact on first launch; screenshots of My bids; outbid shows once; Mac keyboard path works (⌘F, Return) |
 | 11 | **Docs and screenshots**: README per SUBMISSION.md (link to the original challenge), screenshots, WALKTHROUGH-PREP, finish WORKFLOW and DECISIONS; `docs/learning/` with the auction brief, podcast scripts and the animated explainer (link to the explainer artifact, audio left out of git or linked), plus a short README and WORKFLOW note on how the domain was learned with AI. Sources: explainer `podcast/kids-explainer/` (index.html, mp3, audio/manifest.json; needs http serving for audio), primer Claude Doc exported to Markdown, scripts `podcast/car-auction-podcast-script.txt` and `podcast/kids/scenes.txt`. The claude.ai links are private, so the committed copies are what reviewers see | Sonnet, Haiku for screenshot sorting | Fable (final review) | 10 | A fresh clone builds from the README alone; CI green |
 
 Waves: 1; then 2, 3 and 6 can overlap (max 2 builds at once; 2 and 3 are logic-only and build fast); 4 after 3; 5 after 2 and 4; then 7 to 11 in order.
 
-Cut first if time runs short: task 10's polish (keep My bids), then Mac shortcuts beyond ⌘F and Return. The variable-draw countdown ring is cut already.
+Cut first if time runs short: task 10's symbol animations and haptics (keep the welcome screen, Settings and My bids), then Mac shortcuts beyond ⌘F and Return. The variable-draw countdown ring is cut already.
 
 ### Environment notes
 
@@ -192,7 +195,7 @@ Cut first if time runs short: task 10's polish (keep My bids), then Mac shortcut
 
 ## Mockups
 
-Design canvas: https://claude.ai/artifact/AcdLq845iawi3fsGtnUt4w (private). Source files for agents: `docs/mockups/source/`. Boards: (inventory light, dark, filters, large text, detail light and dark, bid flow states, iPad and Mac split view, and a note on the two buyer types). A separate reviewer (Fable) did a UI/UX and accessibility review with measured contrast and color-blind simulation. Fixed from it: Live vs Ending soon was color only (now different fill, lightness, icon and words), two text pairs under 4.5:1, missing bid error states, missing My bids and empty states, missing Buy now confirm, grade wording that contradicted the report text, prototype copy in the UI, touch targets under 44pt, control borders under 3:1, "Raise bid" while already winning, and confirm buttons in the same spot as review (double-tap risk).
+Design canvas: https://claude.ai/artifact/AcdLq845iawi3fsGtnUt4w (private). Source files for agents: `docs/mockups/source/`. Boards: (inventory light, dark, filters, large text, detail light and dark, bid flow states, iPad and Mac split view, first launch with Comfortable vs Compact and Settings, and a note on the two buyer types). The first-launch board was added after approval, at Alireza's request, and hasn't had a separate review. A separate reviewer (Fable) did a UI/UX and accessibility review with measured contrast and color-blind simulation. Fixed from it: Live vs Ending soon was color only (now different fill, lightness, icon and words), two text pairs under 4.5:1, missing bid error states, missing My bids and empty states, missing Buy now confirm, grade wording that contradicted the report text, prototype copy in the UI, touch targets under 44pt, control borders under 3:1, "Raise bid" while already winning, and confirm buttons in the same spot as review (double-tap risk).
 
 Not done yet, honestly:
 - Dark mode is drawn for inventory and detail only. The other screens have a dark token board, not drawn screens.
