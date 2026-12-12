@@ -36,6 +36,7 @@ public enum BidRules {
 
     /// Checks a bid against the lot as it is at `now`. `state` may have been derived a moment earlier,
     /// so the phase is read from the window at `now` (the auction can end while the sheet is open).
+    /// Pass the moment the request arrives, and save the accepted action with that same date.
     public static func validate(amount: Int, state: LotState, now: Date) -> BidValidation {
         if state.isBought { return .alreadyBought }
         switch state.window.phase(at: now) {
@@ -56,6 +57,7 @@ public enum BidRules {
         return .ok
     }
 
+    /// Same timing rule as `validate`: save the accepted action with this `now`.
     public static func validateBuyNow(state: LotState, now: Date) -> BuyNowValidation {
         if state.isBought { return .alreadyBought }
         switch state.window.phase(at: now) {
