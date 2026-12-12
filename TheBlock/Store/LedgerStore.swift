@@ -48,6 +48,35 @@ struct LedgerStore: Sendable {
         }
     }
 
+    /// The ledger to start a launch with, and what to tell the buyer about the file.
+    struct Opening {
+        let ledger: BuyerLedger
+        /// The file doesn't hold `ledger` yet, so it should be written.
+        let needsSave: Bool
+        /// False when the file on disk must be left alone (it couldn't be read, or couldn't be moved aside).
+        let savingEnabled: Bool
+        let notice: String?
+    }
+
+    /// Reads the file for a launch at `now`. `startEmpty` ignores it and starts a fresh ledger (`-resetLedger`).
+    func open(now: Date, startEmpty: Bool) -> Opening {
+        let fresh = BuyerLedger(anchor: now)
+        let loaded: Loaded = startEmpty ? .missing : load(now: now)
+        switch loaded {
+        case .ledger(let saved):
+            return Opening(ledger: saved, needsSave: false, savingEnabled: true, notice: nil)
+        case .missing:
+            return Opening(ledger: fresh, needsSave: true, savingEnabled: true, notice: nil)
+        case .damaged(.some):
+            return Opening(ledger: fresh, needsSave: true, savingEnabled: true, notice: "Your saved bids couldn't be read, so they were cleared.")
+        case .damaged(nil):
+            // The damaged file is still in place. Don't write over it.
+            return Opening(ledger: fresh, needsSave: false, savingEnabled: false, notice: "Your saved bids couldn't be read. Bids from this session won't be saved.")
+        case .unreadable:
+            return Opening(ledger: fresh, needsSave: false, savingEnabled: false, notice: "Your saved bids couldn't be opened. Bids from this session won't be saved.")
+        }
+    }
+
     /// Creates the folder if needed and replaces the file in one atomic step.
     func save(_ ledger: BuyerLedger) throws {
         try FileManager.default.createDirectory(
