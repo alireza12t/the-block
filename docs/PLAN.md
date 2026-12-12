@@ -138,7 +138,7 @@ Why this shape: it's easy to test (feed events and a time, check the result), a 
 
 ### The simulated rival
 
-`RivalBidder` is a pure function of (vehicle, the buyer's bid, when it was placed, now). It uses an explicit stable hash of the lot number (FNV-1a, not Swift's `Hasher`, which changes every launch), checked with golden-value tests. About half the lots have a rival. It answers a buyer bid 4 to 10 seconds later with one $100 step, never in the last 30 seconds, and never above its ceiling: $100 under buy now when there is one, else the reserve plus 5 to 10%, else (45 lots have neither) the seed current or starting bid plus 10 to 20%. A launch argument turns it off for the UI test.
+`RivalBidder` is a pure function of (vehicle, the buyer's bid, when it was placed, now). It uses an explicit stable hash of the vehicle id (FNV-1a, not Swift's `Hasher`, which changes every launch), checked with golden-value tests. About half the lots have a rival (107 of 200). It answers a buyer bid 4 to 10 seconds later with one $100 step, never in the last 30 seconds, and never above its ceiling: the reserve plus 5 to 10% when there is one, else (45 lots have no reserve and no buy now) the seed current or starting bid plus 10 to 20%, and on buy now lots never more than $100 under buy now. A launch argument turns it off for the UI test.
 
 ### Time normalization
 
