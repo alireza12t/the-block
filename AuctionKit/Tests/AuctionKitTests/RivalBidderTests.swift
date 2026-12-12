@@ -32,8 +32,10 @@ struct RivalBidderTests {
     let mazda: Vehicle
     // A-0002: current 12,500, no reserve, no buy now. No rival.
     let noRival: Vehicle
-    // A-0004: current 34,000, reserve 41,000, buy now 51,500. Has a rival, ceiling 51,400.
+    // A-0004: current 34,000, reserve 41,000, buy now 51,500. Has a rival, ceiling 44,200 (from the reserve).
     let ram: Vehicle
+    // A-0005: current 30,500, no reserve, buy now 33,500. Has a rival, ceiling 33,400 (capped by buy now).
+    let cappedByBuyNow: Vehicle
     // A-0011: starting 15,000, no bids, no reserve, no buy now. Has a rival, ceiling 17,700.
     let noReserve: Vehicle
 
@@ -44,6 +46,7 @@ struct RivalBidderTests {
         mazda = try Fixture.realVehicle(lot: "A-0001")
         noRival = try Fixture.realVehicle(lot: "A-0002")
         ram = try Fixture.realVehicle(lot: "A-0004")
+        cappedByBuyNow = try Fixture.realVehicle(lot: "A-0005")
         noReserve = try Fixture.realVehicle(lot: "A-0011")
     }
 
@@ -112,7 +115,8 @@ struct RivalBidderTests {
 
     @Test func goldenCeilings() {
         #expect(RivalBidder.ceiling(for: mazda) == 31_600)
-        #expect(RivalBidder.ceiling(for: ram) == 51_400)
+        #expect(RivalBidder.ceiling(for: ram) == 44_200)
+        #expect(RivalBidder.ceiling(for: cappedByBuyNow) == 33_400)
         #expect(RivalBidder.ceiling(for: noReserve) == 17_700)
     }
 
@@ -120,15 +124,18 @@ struct RivalBidderTests {
         for vehicle in vehicles {
             let ceiling = RivalBidder.ceiling(for: vehicle)
             #expect(ceiling % BidRules.increment == 0)
-            if let buyNow = vehicle.buyNowPrice {
-                #expect(ceiling == buyNow - BidRules.increment)
-            } else if let reserve = vehicle.reservePrice {
-                #expect(ceiling >= reserve * 105 / 100 / 100 * 100)
-                #expect(ceiling <= reserve * 110 / 100)
+            let band: ClosedRange<Int>
+            if let reserve = vehicle.reservePrice {
+                band = (reserve * 105 / 100 / 100 * 100)...(reserve * 110 / 100)
             } else {
                 let seed = vehicle.currentBid ?? vehicle.startingBid
-                #expect(ceiling >= seed * 110 / 100 / 100 * 100)
-                #expect(ceiling <= seed * 120 / 100)
+                band = (seed * 110 / 100 / 100 * 100)...(seed * 120 / 100)
+            }
+            if let buyNow = vehicle.buyNowPrice {
+                #expect(ceiling <= buyNow - BidRules.increment)
+                #expect(band.contains(ceiling) || ceiling == buyNow - BidRules.increment)
+            } else {
+                #expect(band.contains(ceiling))
             }
         }
     }
@@ -137,7 +144,7 @@ struct RivalBidderTests {
         #expect(vehicles.filter { $0.reservePrice == nil && $0.buyNowPrice == nil }.count == 45)
     }
 
-    @Test(arguments: [("A-0004", 51_400), ("A-0001", 31_600), ("A-0011", 17_700)])
+    @Test(arguments: [("A-0004", 44_200), ("A-0005", 33_400), ("A-0001", 31_600), ("A-0011", 17_700)])
     func repliesUpToTheCeilingAndNoFurther(lot: String, ceiling: Int) throws {
         let vehicle = try Fixture.realVehicle(lot: lot)
         #expect(reply(vehicle, ceiling - BidRules.increment)?.amount == ceiling)
@@ -167,6 +174,17 @@ struct RivalBidderTests {
         #expect(rival.reply(toBuyerBid: 21_100, placedAt: placedAt, vehicle: mazda, window: inside) == nil)
         #expect(rival.reply(toBuyerBid: 21_100, placedAt: placedAt, vehicle: mazda, window: afterEnd) == nil)
         #expect(rival.reply(toBuyerBid: 21_100, placedAt: placedAt, vehicle: mazda, window: outside) != nil)
+    }
+
+    /// Whole-second times, so the boundary is exact: A-0004's reply to 35,800 comes exactly 8 s later.
+    @Test func noReplyLandingExactlyThirtySecondsBeforeTheEnd() {
+        let placedAt = Fixture.live
+        #expect(RivalBidder.delay(for: ram, buyerBid: 35_800) == 8)
+        let onBoundary = AuctionWindow(startsAt: Fixture.start, endsAt: placedAt.addingTimeInterval(38))
+        let oneSecondEarlier = AuctionWindow(startsAt: Fixture.start, endsAt: placedAt.addingTimeInterval(39))
+        #expect(rival.reply(toBuyerBid: 35_800, placedAt: placedAt, vehicle: ram, window: onBoundary) == nil)
+        #expect(rival.reply(toBuyerBid: 35_800, placedAt: placedAt, vehicle: ram, window: oneSecondEarlier)
+            == RivalBid(amount: 35_900, at: placedAt.addingTimeInterval(8)))
     }
 
     @Test func bidsInTheLastFortySecondsNeverGetALateReply() {
@@ -242,14 +260,25 @@ struct RivalBidderTests {
         #expect(end.outcome == .won)
     }
 
-    @Test func rivalHoldsBelowBuyNowInAReplay() {
-        let actions = biddingWar(on: ram, until: 51_500)
+    @Test func rivalOnABuyNowLotStopsAtItsReserveBand() {
+        let actions = biddingWar(on: ram, until: 51_400)
         let live = Fixture.state(ram, actions, rival: rival, now: Fixture.window.endsAt.addingTimeInterval(-60))
-        // The rival took the last step to 51,400. 51,500 is buy now, so the buyer can only Buy now.
-        #expect(live.leader == .otherDealer)
-        #expect(live.currentBid == 51_400)
+        // The rival stops at 44,200, well under buy now, so the buyer's 44,300 stands.
+        #expect(live.leader == .buyer)
+        #expect(live.currentBid == 44_300)
         #expect(live.buyNowAvailable)
-        #expect(BidRules.validate(amount: 51_500, state: live, now: Fixture.window.endsAt.addingTimeInterval(-60)) == .atOrAboveBuyNow)
+    }
+
+    @Test func rivalHoldsBelowBuyNowInAReplay() {
+        let now = Fixture.window.endsAt.addingTimeInterval(-60)
+        // Opening at 30,700 puts the rival on the even hundreds, so it can take the 33,400 step.
+        let actions = biddingWar(on: cappedByBuyNow, from: 30_700, until: 33_400)
+        let live = Fixture.state(cappedByBuyNow, actions, rival: rival, now: now)
+        // The rival took the last step to 33,400. 33,500 is buy now, so the buyer can only Buy now.
+        #expect(live.leader == .otherDealer)
+        #expect(live.currentBid == 33_400)
+        #expect(live.buyNowAvailable)
+        #expect(BidRules.validate(amount: 33_500, state: live, now: now) == .atOrAboveBuyNow)
     }
 
     @Test func replayIsDeterministic() {
@@ -257,7 +286,10 @@ struct RivalBidderTests {
         let now = Fixture.window.endsAt.addingTimeInterval(-60)
         let first = Fixture.state(mazda, actions, rival: RivalBidder(), now: now)
         let second = Fixture.state(mazda, actions.reversed(), rival: RivalBidder(), now: now)
-        let third = Fixture.state(mazda, actions.shuffled(), rival: RivalBidder(), now: now)
+        // A fixed permutation: every third action first, then the rest.
+        let indices = actions.indices
+        let permuted = indices.filter { $0 % 3 == 0 }.map { actions[$0] } + indices.filter { $0 % 3 != 0 }.map { actions[$0] }
+        let third = Fixture.state(mazda, permuted, rival: RivalBidder(), now: now)
         #expect(first == second)
         #expect(first == third)
         // The rival's ceiling is 31,600, so the buyer's 31,700 stands.
@@ -265,11 +297,12 @@ struct RivalBidderTests {
         #expect(first.leader == .buyer)
     }
 
-    /// The buyer answers every rival reply one second later with the minimum, up to `limit`.
+    /// The buyer opens at `opening` (default the minimum) and answers every rival reply one second
+    /// later with the minimum, up to `limit`.
     /// Built by asking the rival directly, so it doesn't depend on `derive`.
-    private func biddingWar(on vehicle: Vehicle, until limit: Int) -> [BuyerAction] {
+    private func biddingWar(on vehicle: Vehicle, from opening: Int? = nil, until limit: Int) -> [BuyerAction] {
         var actions: [BuyerAction] = []
-        var amount = (vehicle.currentBid ?? vehicle.startingBid) + BidRules.increment
+        var amount = opening ?? (vehicle.currentBid ?? vehicle.startingBid) + BidRules.increment
         var at = Fixture.live
         while amount <= limit {
             actions.append(Fixture.bid(vehicle, amount, at: at))
