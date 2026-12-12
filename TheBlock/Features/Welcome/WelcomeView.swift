@@ -79,6 +79,7 @@ struct WelcomeView: View {
         .buttonStyle(.borderedProminent)
         .controlSize(.large)
         .tint(BlockColor.accent)
+        .keyboardShortcut(.defaultAction)
         .accessibilityIdentifier("welcome.continue")
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
@@ -179,10 +180,12 @@ private struct BrowsingPreview: View {
     }
 
     private func bar(_ fraction: CGFloat, height: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: height / 2, style: .continuous)
-            .fill(BlockColor.hairline)
-            .frame(height: height)
-            .containerRelativeFrame(.horizontal) { width, _ in width * fraction * 0.7 }
+        GeometryReader { proxy in
+            RoundedRectangle(cornerRadius: height / 2, style: .continuous)
+                .fill(BlockColor.hairline)
+                .frame(width: proxy.size.width * fraction)
+        }
+        .frame(height: height)
     }
 }
 

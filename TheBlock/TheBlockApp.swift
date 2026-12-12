@@ -2,11 +2,14 @@ import SwiftUI
 
 @main
 struct TheBlockApp: App {
-    @State private var store = AuctionStore.live()
-    @State private var commands = ShellCommands()
+    @State private var store: AuctionStore
+    @State private var outbid: OutbidCenter
 
     init() {
         LaunchConfiguration.current.applyToDefaults()
+        let store = AuctionStore.live()
+        _store = State(initialValue: store)
+        _outbid = State(initialValue: OutbidCenter(store: store))
         ImagePipeline.configureURLCache()
     }
 
@@ -14,12 +17,15 @@ struct TheBlockApp: App {
         WindowGroup {
             RootView()
                 .environment(store)
-                .environment(commands)
-                .task { store.start() }
+                .environment(outbid)
+                .task {
+                    store.start()
+                    outbid.start()
+                }
         }
         #if os(macOS)
         .defaultSize(width: 1100, height: 720)
-        .commands { AppCommands(store: store, shell: commands) }
+        .commands { AppCommands(store: store) }
         #endif
 
         #if os(macOS)
@@ -35,7 +41,7 @@ struct TheBlockApp: App {
 /// Menu bar: View > Comfortable and Compact, and an Auction menu with Refresh and Reset.
 struct AppCommands: Commands {
     let store: AuctionStore
-    let shell: ShellCommands
+    @FocusedBinding(\.confirmingReset) private var confirmingReset
     @AppStorage(BrowsingView.storageKey) private var browsingView = BrowsingView.comfortable
 
     var body: some Commands {
@@ -49,7 +55,8 @@ struct AppCommands: Commands {
             Button("Refresh") { Task { await store.refresh() } }
                 .keyboardShortcut("r", modifiers: .command)
             Divider()
-            Button("Reset Demo Auctions…") { shell.confirmingReset = true }
+            Button("Reset Demo Auctions…") { confirmingReset = true }
+                .disabled(confirmingReset == nil)
         }
     }
 }

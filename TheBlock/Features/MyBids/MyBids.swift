@@ -19,16 +19,20 @@ enum MyBidsGroup: CaseIterable, Hashable {
         }
     }
 
-    /// Where a lot the buyer is involved in belongs.
-    static func group(for state: LotState) -> MyBidsGroup {
+    /// Where a lot belongs on My bids, or nil when it doesn't appear there: the buyer has no bid
+    /// on it, or it's still upcoming (nothing can be bid on yet).
+    static func group(for state: LotState) -> MyBidsGroup? {
+        guard state.buyerInvolved else { return nil }
         switch state.phase {
+        case .upcoming:
+            return nil
         case .ended(let outcome):
             switch outcome {
-            case .won, .wonByBuyNow: .won
-            default: .lostOrEnded
+            case .won, .wonByBuyNow: return .won
+            default: return .lostOrEnded
             }
-        case .live, .upcoming:
-            state.leader == .buyer ? .winning : .outbid
+        case .live:
+            return state.leader == .buyer ? .winning : .outbid
         }
     }
 }
@@ -44,8 +48,8 @@ enum MyBids {
     /// Lots the buyer bid on or bought, in groups. Empty groups are left out. Live lots come
     /// ending-soonest first, ended lots most recently ended first.
     static func sections(from lots: [(vehicle: Vehicle, state: LotState)]) -> [MyBidsSection] {
-        let involved = lots.filter { $0.state.buyerInvolved }
-        let grouped = Dictionary(grouping: involved) { MyBidsGroup.group(for: $0.state) }
+        let placed = lots.compactMap { lot in MyBidsGroup.group(for: lot.state).map { (group: $0, lot: lot) } }
+        let grouped = Dictionary(grouping: placed, by: \.group).mapValues { $0.map(\.lot) }
         return MyBidsGroup.allCases.compactMap { group in
             guard let members = grouped[group], !members.isEmpty else { return nil }
             let ended = group == .won || group == .lostOrEnded
@@ -60,7 +64,7 @@ enum MyBids {
 
     /// Lots where the buyer was high bidder and isn't now, while the auction is still on.
     static func outbidCount(in lots: [(vehicle: Vehicle, state: LotState)]) -> Int {
-        lots.filter { $0.state.buyerInvolved && MyBidsGroup.group(for: $0.state) == .outbid }.count
+        lots.filter { MyBidsGroup.group(for: $0.state) == .outbid }.count
     }
 }
 
