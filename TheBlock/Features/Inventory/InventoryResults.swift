@@ -38,7 +38,8 @@ struct InventoryResults {
 }
 
 /// The last results and what they were built from, so the list only filters and sorts again when
-/// the query or the facts it reads change.
+/// the query or the facts it reads change. The list updates it from inside `body` on purpose: it
+/// isn't observable, so writing to it never triggers another redraw.
 @MainActor
 final class InventoryResultsCache {
     struct Key: Equatable {
