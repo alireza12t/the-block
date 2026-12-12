@@ -18,9 +18,9 @@ One clean default for everyone. Power features sit one tap away and never in the
 
 ## Core jobs
 
-1. **Find** cars worth a look: search by make, model, VIN or lot; filter by auction status, body style, make, province, price, grade, title, buy now; sort by ending soonest.
+1. **Find** cars worth a look: search by make, model, VIN or lot; switch Live / Upcoming / Ended; filter by body style, clean title, buy now available, reserve met or none; sort by ending soonest.
 2. **Judge** a car in seconds: status and time left, current bid, reserve status, grade in plain words, title status, damage notes that stand out, then specs, photos, dealer and location.
-3. **Bid** safely: see the minimum next bid, pick an amount, confirm (bids are binding), see the result right away. Buy now with its own confirm.
+3. **Bid** safely in two taps: "Bid $X" opens one sheet with the summary, a stepper and +$ chips, and a Confirm button (bids are binding). The result shows right away. Buy now has its own confirm.
 4. **Know where I stand**: winning, outbid, won, lost, on the card, on the detail page and in My bids.
 
 ## What done looks like (minimum bar)
@@ -45,31 +45,38 @@ One clean default for everyone. Power features sit one tap away and never in the
 
 ## Product rules (from research, see [RESEARCH.md](RESEARCH.md))
 
-- **Increments** (our simplification, CAD): under $5k $50, $5k to $15k $100, $15k to $30k $250, $30k and up $500.
-- **Minimum next bid** = current bid + step, or the starting bid if nobody has bid.
-- **No bids** on upcoming or ended auctions, or below the minimum.
-- **Reserve**: show only "Reserve met", "Reserve not met" or "No reserve". The amount stays private, like a real auction.
-- **Buy now**: fixed price, its own confirm, ends the auction for this buyer as "Bought". Hidden once the current bid reaches it.
-- **Grade in plain words** (bands follow the data's own report wording): 4.0 and up "Clean", 3.0 to 3.9 "Average", 2.0 to 2.9 "Below average", under 2.0 "Heavy damage".
-- **Bid errors**: below minimum (inline, Review stays off), price moved while confirming (bid not placed, new minimum shown), auction ended mid-flow, not open yet.
-- **Ended**: show the outcome (won, reserve not met, sold to someone else) and hide the bid button.
+- **Increment**: a flat $100, the only real OPENLANE step we saw (their "Quick bid +$100"). Bids are whole $100 steps above the current bid. A tiered table is on the "more time" list.
+- **Minimum next bid** = current bid + $100, or the starting bid if nobody has bid.
+- **No typed amount**: a stepper and +$100 / +$500 / +$1,000 chips only, so a bid can't be below the minimum or off-step.
+- **No bids** on upcoming or ended auctions.
+- **Reserve**: show only "Reserve met", "Reserve not met" or "No reserve". The amount stays private.
+- **Buy now**: fixed price, its own confirm, ends the auction as "Bought". Hidden once the current bid reaches it.
+- **Grade in plain words**, matching the data's report wording: 4.0 and up "Good", 3.0 to 3.9 "Average", 2.0 to 2.9 "Below average", under 2.0 "Heavy damage". Not "Clean", which would clash with "Clean title".
+- **Ended outcomes**: you won; you were high bidder but reserve not met (seller decides); sold to another buyer; ended with no bids; bought now. The bid button is hidden.
+- **Can't bid**: the auction ended while the sheet was open (bid not placed); not open yet (button reads "Opens in 2h 30m").
 
 ## Other bidders (decided: simulated rival)
 
-With no backend, nobody else ever bids, so "outbid" and "sold to someone else" could never happen. We add a small, deterministic simulated rival: after you bid on some lots it may answer once or twice a few seconds later, up to a hidden ceiling per lot. It's seeded by the lot id so demos repeat, it has its own tests, and the README says plainly that it's fake.
+With no backend, nobody else ever bids, so "outbid" and "sold to someone else" could never happen. We add a small simulated rival. It's a pure function of the lot, your bid and the time, not a timer, so a relaunch can't lose its reply: given (lot seed, your bid, when you bid, now) it says whether the rival has answered and with what. It answers a few seconds after your bid, only on some lots, never above a ceiling that stays under the buy now price, and never in the last 30 seconds. Tests cover all of that, and the README says plainly that it's fake. Because it only answers your bids, a "price moved while you were confirming" error can't happen, so we don't build that screen.
 
 ## Look and feel: Liquid Glass
 
-The app runs on iOS 18 and macOS 15 and up. On iOS 26 and later it uses Apple's current design (Liquid Glass) and the newer SF Symbols animations; older versions get a plain material and simple symbols, each through one small `#available` modifier. Stock SwiftUI controls get it for free: the floating tab bar with a separate search button, toolbar buttons, sheets. We add glass only to the floating bid bar. Content (cards, prices, specs) stays solid so it's always readable. Reduce Transparency and Increase Contrast make the glass solid automatically. Mac keyboard shortcuts: ⌘F to search, Return to open the bid, arrow keys to move through results.
+The app runs on iOS 18 and macOS 15 and up. On iOS 26 and later it uses Apple's current design (Liquid Glass) and the newer SF Symbols animations; older versions get a plain material and simple symbols, each through one small `#available` modifier. Stock SwiftUI controls get it for free: the tab bar, toolbar buttons (back, sort), `.searchable` on the list, sheets. The tab bar badge shows how many bids need attention. We add glass only to the floating bid bar, which holds buttons only, never status text or prices, and the tab bar hides on the detail screen so the two don't stack. On Mac and iPad the bid sheet is a centered sheet. Content (cards, prices, specs) stays solid so it's always readable. Reduce Transparency and Increase Contrast make the glass solid automatically. Mac keyboard shortcuts: ⌘F to search, Return to open the bid, arrow keys to move through results.
 
-## Time normalization (proposal)
+## Time normalization
 
-The data's `auction_start` values have no time zone; we read them as America/Toronto. They span 2026-03-31 09:00 to 2026-04-06 20:00. On first launch we pick an anchor so the spread maps onto "now": the order of auctions stays the same, the span is compressed so some are ended, many are live and some are upcoming, and every auction gets the same fixed length. The anchor is saved, so times and bids stay consistent across launches, and a "Reset demo" action re-anchors. Exact constants are set in the architecture task and documented in the README.
+The data's `auction_start` values have no time zone (2026-03-31 09:00 to 2026-04-06 20:00, all in the past). We parse them with a fixed-format date parser set to America/Toronto, since a standard ISO 8601 parser rejects a string with no zone. The zone barely matters after the shift, but parsing it explicitly avoids a silent failure.
+
+Then a plain shift, no compression: every auction moves by the same offset so the data's middle lands a little before "now", and every auction runs a fixed length. The order and spacing stay real. Exact offset and length are picked in the build task so that some lots are ended, many are live and some are upcoming, and documented in the README.
+
+**Stale demo**: the anchor is saved so bids stay consistent across launches, but a day later everything would be ended. So the app re-anchors on launch when the anchor is older than 12 hours, and "Reset demo auctions" (in the empty state, the Mac menu and My bids) re-times everything and clears your bids. The clock is injected, so tests and the UI test use a fixed time.
 
 ## Risks and data facts (from a gap check against the spec)
 
 - **Images**: the placehold.co URLs return SVG by default (checked: `image/svg+xml`), which `AsyncImage` can't draw. Rewrite them to `.png` (checked: `image/png`) and keep a local placeholder for loading and offline.
-- **Reviewers need a Mac with Xcode**: no signing team needed, a deployment target that isn't the newest, and screenshots plus a short screen recording as a fallback.
+- **Reviewers need a Mac with Xcode 26 or later** (decision 12: iOS 18 / macOS 15 minimum, newer looks gated). No signing team needed. Screenshots plus a short screen recording as a fallback.
+- **UI test** runs with launch arguments: fixed clock, rival off, empty store.
+- **Watch / watchlist**: cut. A heart with no list to go to is half a feature.
 - **Time**: the data has only `auction_start`, all in the past, no timezone. Duration and timezone are our assumptions. The clock is injected so tests are deterministic.
 - **Nullables**: `buy_now_price` null on 161 of 200, `reserve_price` on 60, `current_bid` on 112 (fall back to `starting_bid`). 68 cars have no damage notes and need an empty state. 30 non-clean titles (16 rebuilt, 14 salvage). Provinces are full names; we show the short code in lists.
 - **Increments** aren't in the data. Existing bids are all multiples of $100.

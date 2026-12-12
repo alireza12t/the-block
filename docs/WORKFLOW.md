@@ -16,3 +16,6 @@ Working log, filled in as we go. Times are UTC.
 | 18:00 | Advisor check of the lead's work | Advisor | Caught: competitor UI never actually looked at, iPad/Mac board missed the fixes, docs overclaimed, layout overflow |
 | 18:00 | Gap check of the brief against the spec, asked for by Alireza | Coordinator's advisor | SVG image risk (confirmed with curl), nullables, submission details. Added to PLAN.md |
 | 18:01 | Looked at real OPENLANE Canada and Copart App Store screenshots | Lead (Opus), in-app browser | Added status segmented control and watch heart |
+| 18:10 | Alireza: use Liquid Glass; asked what else was missed; iOS 18 minimum with newer features gated; wants SF Symbols animations | Alireza | Mockups moved to Liquid Glass, design checklist written, decision 12 |
+| 18:12 | Second cold review of mockups, plan and checklist | Reviewer (Fable) | Failed again: stale demo after a day, missing ended outcomes, watch heart with no list, three status models, two search models, glass holding text, three taps to bid, rival on timers, scope 8+ hours vs 3 to 4 |
+| 18:15 | Fix pass | Lead (Opus) | Decisions 5, 6, 10, 13 to 16. One scripted edit deleted most of the iPad/Mac board by mistake; restored from the canvas history |
