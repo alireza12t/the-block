@@ -1,0 +1,106 @@
+# The Block: buyer app plan
+
+Status: **draft 1, waiting for Alireza's review of the mockups.** Architecture and the task list are a first sketch and get finalized after the mockups are approved and the plan is cold-reviewed.
+
+## Who the buyer is
+
+A used-car dealer (or their buyer) restocking the lot from other dealers' trade-ins. They buy for resale, so they care about price, condition and risk more than looks. They decide fast and often bid on several cars at once.
+
+There are two kinds, and the app has to work for both without a separate "simple" and "pro" mode:
+
+| | Traditional dealer | Tech-forward dealer |
+|---|---|---|
+| Habits | Older, prefers a desktop or tablet, dislikes fiddly phone apps | Lives on the phone, doesn't want to miss a lot |
+| Needs | Big readable text, plain words, nothing hidden behind gestures, a confirm before money is at stake | Speed, ending-soon first, quick bid steps, an instant "you're outbid", search by VIN or lot |
+| How we serve them | A real Mac and iPad layout (not a stretched phone), labels on every button, grade, reserve and title explained in one line, Dynamic Type that never breaks the layout | Default sort "Ending soonest", +$ quick chips, a My bids tab, in-app outbid banner, Mac keyboard shortcuts |
+
+One clean default for everyone. Power features sit one tap away and never in the way.
+
+## Core jobs
+
+1. **Find** cars worth a look: search by make, model, VIN or lot; filter by auction status, body style, make, province, price, grade, title, buy now; sort by ending soonest.
+2. **Judge** a car in seconds: status and time left, current bid, reserve status, grade in plain words, title status, damage notes that stand out, then specs, photos, dealer and location.
+3. **Bid** safely: see the minimum next bid, pick an amount, confirm (bids are binding), see the result right away. Buy now with its own confirm.
+4. **Know where I stand**: winning, outbid, won, lost, on the card, on the detail page and in My bids.
+
+## What done looks like (minimum bar)
+
+- Browse and search the 200 vehicles, with filters and sort.
+- Detail view with specs, condition, damage notes, selling dealership and photos (clean placeholder while loading and when offline).
+- Bid flow with confirm and updated visible state, which persists across launches.
+- Works on iPhone (SE to Pro Max), iPad and Mac with one SwiftUI codebase.
+- Dark mode, Dynamic Type up to accessibility sizes, VoiceOver labels, color-blind safe status.
+- Unit tests for the bid rules and time normalization, one UI test for the bid flow.
+- README that gets a reviewer from clone to running in one step.
+
+## What we're not building, and why
+
+- **Seller tools, dealer admin**: the challenge is the buyer side.
+- **Checkout, payments, fees, transport**: out of scope per the README. We say fees are not included.
+- **Accounts and login**: not required; one local buyer.
+- **A backend or real-time multi-user bidding**: frontend only. The JSON is bundled.
+- **Proxy / max bidding**: real auctions have it, but it needs a rival bidder model to mean anything. Top of the "more time" list.
+- **Push notifications, watchlist sync, soft close**: nice, not core, and soft close rules aren't published by the auctions we looked at.
+
+## Product rules (from research, see [RESEARCH.md](RESEARCH.md))
+
+- **Increments** (our simplification, CAD): under $5k $50, $5k to $15k $100, $15k to $30k $250, $30k and up $500.
+- **Minimum next bid** = current bid + step, or the starting bid if nobody has bid.
+- **No bids** on upcoming or ended auctions, or below the minimum.
+- **Reserve**: show only "Reserve met", "Reserve not met" or "No reserve". The amount stays private, like a real auction.
+- **Buy now**: fixed price, its own confirm, ends the auction for this buyer as "Bought". Hidden once the current bid reaches it.
+- **Grade in plain words** (bands follow the data's own report wording): 4.0 and up "Clean", 3.0 to 3.9 "Average", 2.0 to 2.9 "Below average", under 2.0 "Heavy damage".
+- **Bid errors**: below minimum (inline, Review stays off), price moved while confirming (bid not placed, new minimum shown), auction ended mid-flow, not open yet.
+- **Ended**: show the outcome (won, reserve not met, sold to someone else) and hide the bid button.
+
+## Open question: other bidders
+
+With no backend, nobody else ever bids, so "outbid" and "sold to someone else" can't happen. Proposal: a small, deterministic simulated rival. After you bid on some lots, a rival may answer once or twice a few seconds later, up to a hidden ceiling per lot. It's seeded by the lot id so demos repeat, it's clearly documented, and it's one small type with its own tests. Without it, the outbid states in the mockups are dead code.
+
+## Time normalization (proposal)
+
+The data's `auction_start` values span 2026-03-31 09:00 to 2026-04-06 20:00. On first launch we pick an anchor so the spread maps onto "now": the order of auctions stays the same, the span is compressed so some are ended, many are live and some are upcoming, and every auction gets the same fixed length. The anchor is saved, so times and bids stay consistent across launches, and a "Reset demo" action re-anchors. Exact constants are set in the architecture task and documented in the README.
+
+## Risks and data facts (from a gap check against the spec)
+
+- **Images**: the placehold.co URLs return SVG by default (checked: `image/svg+xml`), which `AsyncImage` can't draw. Rewrite them to `.png` (checked: `image/png`) and keep a local placeholder for loading and offline.
+- **Reviewers need a Mac with Xcode**: no signing team needed, a deployment target that isn't the newest, and screenshots plus a short screen recording as a fallback.
+- **Time**: the data has only `auction_start`, all in the past, no timezone. Duration and timezone are our assumptions. The clock is injected so tests are deterministic.
+- **Nullables**: `buy_now_price` null on 161 of 200, `reserve_price` on 60, `current_bid` on 112 (fall back to `starting_bid`). 68 cars have no damage notes and need an empty state. 30 non-clean titles (16 rebuilt, 14 salvage). Provinces are full names; we show the short code in lists.
+- **Increments** aren't in the data. Existing bids are all multiples of $100.
+- **Submission**: the fork must be public for OPENLANE to read it. The fork README replaces the challenge README and links to the original. Keep docs short, README first.
+- **Evaluation** is product thinking, craft, technical quality, judgment (scope for the timebox) and workflow. Stretch work only after the basics.
+
+## Architecture (first sketch)
+
+- One Xcode project, one multiplatform SwiftUI app target (iPhone, iPad, Mac). No third-party dependencies.
+- A small local Swift package, `AuctionKit`, holds the pure logic: `Vehicle` model, `BidRules` (increments, validation), `AuctionClock` / time normalization, bid state machine. Its tests run with `swift test` on the Mac in seconds, no simulator needed.
+- App layer: an `@Observable` store, `NavigationSplitView` for adaptive layout, feature folders for Inventory, Detail, Bidding, My bids.
+- Persistence: a small JSON file in Application Support for the buyer's bids and the time anchor. Simpler to explain than SwiftData for this size.
+- Risky parts: the bid state machine, time normalization vs persisted bids, Dynamic Type on dense cards, image placeholders offline.
+
+## Task list (first sketch, finalized after review)
+
+1. Scaffold: Xcode project, `AuctionKit` package, bundled JSON, `Vehicle` decoding with tests, CI build.
+2. Time normalization and auction status, with tests. (Opus)
+3. Bid rules and state machine, with tests. (Opus)
+4. Persistence and the app store that ties logic to the UI.
+5. Inventory list, search, sort, filters.
+6. Vehicle detail with photo carousel and placeholders.
+7. Bid sheet, confirm, result states, sticky bid bar, My bids.
+8. iPad and Mac split view, keyboard shortcuts, accessibility pass, bid flow UI test.
+9. Docs and screenshots.
+
+## Mockups
+
+Design canvas: https://claude.ai/artifact/AcdLq845iawi3fsGtnUt4w (inventory light, dark, filters, large text, detail light and dark, bid flow states, iPad and Mac split view, and a note on the two buyer types). A separate reviewer (Fable) did a UI/UX and accessibility review with measured contrast and color-blind simulation. Fixed from it: Live vs Ending soon was color only (now different fill, lightness, icon and words), two text pairs under 4.5:1, missing bid error states, missing My bids and empty states, missing Buy now confirm, grade wording that contradicted the report text, prototype copy in the UI, touch targets under 44pt, control borders under 3:1, "Raise bid" while already winning, and confirm buttons in the same spot as review (double-tap risk).
+
+Not done yet, honestly:
+- Dark mode is drawn for inventory and detail only. The other screens have a dark token board, not drawn screens.
+- No offline banner or "submitting" state is drawn. The photo tile doubles as the offline placeholder.
+- iPad portrait and a narrow Mac window are not drawn.
+- The fixes were not re-reviewed by a second reviewer.
+
+After a look at the real OPENLANE Canada App Store screenshots we added a Live / Upcoming / Ended segmented control on top of the list (they use Upcoming / Active tabs), a watch heart on each card, and kept the one-tap "Bid $X" button that opens the confirm (they have "Quick bid +$100").
+
+Screenshots get exported into `docs/mockups/` once approved.
