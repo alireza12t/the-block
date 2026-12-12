@@ -92,9 +92,74 @@ struct MyBidsTests {
         #expect(store.outbidCount == 0)
     }
 
-    @Test func groupsComeInTheOrderOnTheBoard() {
-        #expect(MyBidsGroup.allCases == [.outbid, .winning, .won, .lostOrEnded])
-        #expect(MyBidsGroup.outbid.title == "Needs attention")
+    @Test func lotsThatDontBelongOnMyBidsHaveNoGroup() async throws {
+        let (store, _) = await loadedStore()
+        // Upcoming lots (with seed pre-bids) and live lots the buyer never bid on.
+        let upcoming = try #require(store.vehicles.first { if case .upcoming = store.state(for: $0).phase { true } else { false } })
+        #expect(MyBidsGroup.group(for: store.state(for: upcoming)) == nil)
+        let untouched = try #require(store.liveLot())
+        #expect(MyBidsGroup.group(for: store.state(for: untouched)) == nil)
+        let nobody = try #require(store.vehicles.first { store.state(for: $0).leader == .nobody })
+        #expect(MyBidsGroup.group(for: store.state(for: nobody)) == nil)
+    }
+
+    @Test func outbidThenEndedLeavesTheBadge() async throws {
+        let (store, world) = await loadedStore(rival: true)
+        let lot = try #require(store.liveLot(rivalAnswers: true))
+        _ = await store.placeBid(vehicleID: lot.id, amount: store.state(for: lot).minimumNextBid)
+        world.clock.advance(by: 11)
+        store.tick()
+        #expect(store.outbidCount == 1)
+
+        world.clock.advance(by: 40 * 3_600)
+        store.tick()
+        #expect(store.outbidCount == 0)
+        #expect(store.myBidsSections.map(\.group) == [.lostOrEnded])
+    }
+
+    @Test func anAlertStopsBeingTrueWhenTheLotEndsOrTheBuyerLeads() async throws {
+        let (store, world) = await loadedStore(rival: true)
+        let lot = try #require(store.liveLot(rivalAnswers: true))
+        _ = await store.placeBid(vehicleID: lot.id, amount: store.state(for: lot).minimumNextBid)
+        #expect(!OutbidAlert.isStillTrue(store.state(for: lot)), "leading, so not outbid")
+        world.clock.advance(by: 11)
+        store.tick()
+        #expect(OutbidAlert.isStillTrue(store.state(for: lot)))
+        world.clock.advance(by: 40 * 3_600)
+        store.tick()
+        #expect(!OutbidAlert.isStillTrue(store.state(for: lot)))
+        #expect(!OutbidAlert.isStillTrue(nil))
+    }
+
+    // MARK: Outbid center
+
+    @Test func theCenterHoldsOneOutbidAndDropsItOnReset() async throws {
+        let (store, world) = await loadedStore(rival: true)
+        let center = OutbidCenter(store: store, canShow: { true })
+        let lot = try #require(store.liveLot(rivalAnswers: true))
+        _ = await store.placeBid(vehicleID: lot.id, amount: store.state(for: lot).minimumNextBid)
+        world.clock.advance(by: 11)
+        store.tick()
+        center.consume()
+        #expect(center.alerts.map(\.vehicleID) == [lot.id])
+        #expect(center.shownCount == 1)
+        center.consume()
+        #expect(center.alerts.count == 1, "the events were taken once")
+
+        store.resetDemo()
+        #expect(center.alerts.isEmpty)
+    }
+
+    @Test func theCenterDropsOutbidsWhileTheWelcomeShows() async throws {
+        let (store, world) = await loadedStore(rival: true)
+        let center = OutbidCenter(store: store, canShow: { false })
+        let lot = try #require(store.liveLot(rivalAnswers: true))
+        _ = await store.placeBid(vehicleID: lot.id, amount: store.state(for: lot).minimumNextBid)
+        world.clock.advance(by: 11)
+        store.tick()
+        center.consume()
+        #expect(center.alerts.isEmpty)
+        #expect(store.drainEvents().isEmpty, "still taken from the store")
     }
 
     @Test func liveLotsAreSortedEndingSoonestFirst() async throws {
@@ -136,12 +201,6 @@ struct MyBidsTests {
         #expect(alert.vehicleID == vehicle.id)
         #expect(alert.message == "You've been outbid on \(vehicle.year) \(vehicle.make) \(vehicle.model). Current bid $34,200.")
         #expect(!alert.message.contains("\u{2014}") && !alert.message.contains("\u{2013}"))
-    }
-
-    @Test func eachAlertIsItsOwn() async throws {
-        let (store, _) = await loadedStore()
-        let vehicle = try #require(store.vehicles.first)
-        #expect(OutbidAlert.make(vehicle: vehicle, currentBid: 1) != OutbidAlert.make(vehicle: vehicle, currentBid: 1))
     }
 
     @Test func onlyTheBuyersEndedLotsAreAnnounced() async throws {

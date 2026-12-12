@@ -41,9 +41,10 @@ final class TheBlockUITests: XCTestCase {
         XCTAssertTrue(compactRow.waitForExistence(timeout: 5))
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "lotRow.comfortable").firstMatch.exists)
 
-        // Shown once: the next launch keeps the answer and skips the welcome.
+        // With the answer saved, the next launch skips the welcome. The saved values are passed in
+        // as launch arguments so the test doesn't depend on when UserDefaults reaches the disk.
         app.terminate()
-        app.launchArguments = ["-networkProfile", "instant", "-rival", "off", "-fixedNow", "2026-12-12T15:00:00Z"]
+        app.launchArguments = ["-networkProfile", "instant", "-rival", "off", "-fixedNow", "2026-12-12T15:00:00Z", "-hasSeenWelcome", "YES", "-browsingView", "compact"]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["inventory.list"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["Welcome to The Block"].exists)

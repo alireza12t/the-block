@@ -26,15 +26,18 @@ enum ShellSection: String, Hashable, CaseIterable, Identifiable {
 struct AppShell: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(AuctionStore.self) private var store
-    @Environment(ShellCommands.self) private var commands
+    @Environment(OutbidCenter.self) private var outbid
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #if os(macOS)
+    @Environment(\.controlActiveState) private var activeState
+    #endif
     @State private var section: ShellSection? = .inventory
     @State private var selectedVehicleID: Vehicle.ID?
     /// iPhone: the lots pushed on top of the inventory and My bids.
     @State private var inventoryPath: [Vehicle.ID] = []
     @State private var myBidsPath: [Vehicle.ID] = []
     @State private var showSettings = false
-    @State private var outbidAlert: OutbidAlert?
-    @State private var alertsShown = 0
+    @State private var confirmingReset = false
 
     private var myBidsBadge: Int { store.outbidCount }
 
@@ -46,8 +49,18 @@ struct AppShell: View {
         #endif
     }
 
+    /// With two Mac windows only the one in front shows the banner.
+    private var showsBanner: Bool {
+        #if os(macOS)
+        activeState != .inactive
+        #else
+        true
+        #endif
+    }
+
     var body: some View {
-        Group {
+        let alerts = showsBanner ? outbid.alerts : []
+        return Group {
             #if os(macOS)
             splitView
             #else
@@ -56,11 +69,22 @@ struct AppShell: View {
         }
         .onChange(of: store.isOnline) { _, online in announceConnection(online) }
         .task { if !store.isOnline { announceConnection(false) } }
-        .onChange(of: store.events) { _, events in if !events.isEmpty { handle(store.drainEvents()) } }
-        .task { handle(store.drainEvents()) }
-        .overlay(alignment: .top) { outbidOverlay }
-        .sensoryFeedback(.warning, trigger: alertsShown)
-        .resetDemoConfirmation(isPresented: Bindable(commands).confirmingReset, store: store)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if !alerts.isEmpty {
+                OutbidBanner(alerts: alerts) {
+                    outbid.dismissAll()
+                    if alerts.count == 1 { open(alerts[0].vehicleID) } else { openMyBids() }
+                } dismiss: {
+                    outbid.dismissAll()
+                }
+                .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(reduceMotion ? nil : .default, value: alerts.map(\.id))
+        .sensoryFeedback(.warning, trigger: outbid.shownCount)
+        .resetDemoConfirmation(isPresented: $confirmingReset, store: store)
+        .focusedSceneValue(\.confirmingReset, $confirmingReset)
+        .onChange(of: usesTabs) { _, tabs in carrySelection(toTabs: tabs) }
         #if os(iOS)
         .sheet(isPresented: $showSettings) {
             SettingsView()
@@ -68,40 +92,22 @@ struct AppShell: View {
         #endif
     }
 
-    // MARK: Events
-
-    /// Takes what the store reports. An outbid shows a banner and is announced; a lot the buyer was
-    /// in ending is only announced.
-    private func handle(_ events: [AuctionEvent]) {
-        for event in events {
-            switch event {
-            case .outbid(let id, let bid):
-                guard let vehicle = store.vehicle(withID: id) else { continue }
-                let alert = OutbidAlert.make(vehicle: vehicle, currentBid: bid)
-                outbidAlert = alert
-                alertsShown += 1
-                AccessibilityNotification.Announcement(alert.message).post()
-            case .phaseChanged(let id, _, .ended(let outcome)):
-                guard let vehicle = store.vehicle(withID: id),
-                      let message = EndedAnnouncement.message(vehicle: vehicle, outcome: outcome) else { continue }
-                AccessibilityNotification.Announcement(message).post()
-            case .phaseChanged:
-                break
+    /// Keeps the open lot when an iPad window changes between tabs and split view.
+    private func carrySelection(toTabs tabs: Bool) {
+        if tabs {
+            guard let id = selectedVehicleID else { return }
+            if section == .myBids {
+                if myBidsPath.last != id { myBidsPath.append(id) }
+            } else if inventoryPath.last != id {
+                inventoryPath.append(id)
             }
+        } else {
+            selectedVehicleID = (section == .myBids ? myBidsPath.last : inventoryPath.last) ?? selectedVehicleID
         }
     }
 
-    @ViewBuilder private var outbidOverlay: some View {
-        // Gone as soon as the buyer is back in the lead.
-        if let alert = outbidAlert, store.state(forVehicleID: alert.vehicleID)?.leader != .buyer {
-            OutbidBanner(alert: alert) {
-                outbidAlert = nil
-                open(alert.vehicleID)
-            } dismiss: {
-                outbidAlert = nil
-            }
-            .transition(.opacity)
-        }
+    private func openMyBids() {
+        section = .myBids
     }
 
     /// Opens a lot where the buyer is: on top of the current tab on iPhone, in the detail column elsewhere.
@@ -202,5 +208,5 @@ struct AppShell: View {
 }
 
 #Preview {
-    AppShell().environment(AuctionStore.live()).environment(ShellCommands())
+    AppShell().environment(AuctionStore.live()).environment(OutbidCenter(store: AuctionStore.live()))
 }

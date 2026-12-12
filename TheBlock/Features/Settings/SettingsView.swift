@@ -43,6 +43,12 @@ extension View {
     }
 }
 
+/// Where Settings saves what the store reads at launch. `-networkProfile` fills the first one for a launch.
+enum SettingsKey {
+    static let networkProfile = "networkProfile"
+    static let rivalEnabled = "rivalEnabled"
+}
+
 struct SettingsView: View {
     @Environment(AuctionStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -63,7 +69,7 @@ struct SettingsView: View {
         #else
         form
             .frame(width: 480)
-            .frame(height: 780)
+            .frame(minHeight: 360, idealHeight: 640)
         #endif
     }
 
@@ -109,19 +115,6 @@ struct SettingsView: View {
                 Text("When on, simulated dealers answer some of your bids, so you can be outbid. Turn it off to bid with nobody answering.")
             }
 
-            #if os(iOS)
-            Section {
-                Link(destination: URL(string: UIApplication.openSettingsURLString)!) {
-                    LabeledContent("Text size and motion") { Text("Device settings") }
-                }
-            } header: {
-                Text("Text and motion")
-            } footer: {
-                Text("The app follows your device settings for these.")
-            }
-
-            #endif
-
             Section {
                 Button("Reset demo auctions…", role: .destructive) { confirmingReset = true }
                     .accessibilityIdentifier("settings.reset")
@@ -142,6 +135,12 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .onChange(of: store.networkProfile) { _, profile in
+            UserDefaults.standard.set(profile.rawValue, forKey: SettingsKey.networkProfile)
+        }
+        .onChange(of: store.rivalEnabled) { _, on in
+            UserDefaults.standard.set(on, forKey: SettingsKey.rivalEnabled)
+        }
         .resetDemoConfirmation(isPresented: $confirmingReset, store: store)
     }
 
