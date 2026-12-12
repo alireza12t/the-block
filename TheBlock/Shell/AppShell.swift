@@ -21,18 +21,42 @@ enum ShellSection: String, Hashable, CaseIterable, Identifiable {
     }
 }
 
-/// iPhone: tabs. iPad and Mac: sidebar, list and detail. Detail and My bids are placeholders until their tasks replace them.
+/// iPhone: tabs. iPad and Mac: sidebar, list and detail. This is also the one place that takes the
+/// store's events, so an outbid is shown once.
 struct AppShell: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(AuctionStore.self) private var store
+    @Environment(OutbidCenter.self) private var outbid
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #if os(macOS)
+    @Environment(\.controlActiveState) private var activeState
+    #endif
     @State private var section: ShellSection? = .inventory
     @State private var selectedVehicleID: Vehicle.ID?
-    /// iPhone: the lots pushed on top of the inventory.
+    /// iPhone: the lots pushed on top of the inventory and My bids.
     @State private var inventoryPath: [Vehicle.ID] = []
+    @State private var myBidsPath: [Vehicle.ID] = []
     @State private var showSettings = false
+    @State private var confirmingReset = false
 
-    /// Placeholder until the store reports how many bids need attention.
-    private let myBidsBadge = 1
+    private var myBidsBadge: Int { store.outbidCount }
+
+    private var usesTabs: Bool {
+        #if os(iOS)
+        sizeClass == .compact
+        #else
+        false
+        #endif
+    }
+
+    /// With two Mac windows only the one in front shows the banner.
+    private var showsBanner: Bool {
+        #if os(macOS)
+        activeState != .inactive
+        #else
+        true
+        #endif
+    }
 
     var body: some View {
         Group {
@@ -44,11 +68,67 @@ struct AppShell: View {
         }
         .onChange(of: store.isOnline) { _, online in announceConnection(online) }
         .task { if !store.isOnline { announceConnection(false) } }
+        .sensoryFeedback(.warning, trigger: outbid.shownCount)
+        .resetDemoConfirmation(isPresented: $confirmingReset, store: store)
+        .focusedSceneValue(\.confirmingReset, $confirmingReset)
+        .onChange(of: usesTabs) { _, tabs in carrySelection(toTabs: tabs) }
         #if os(iOS)
         .sheet(isPresented: $showSettings) {
-            SettingsPlaceholderView(isSheet: true)
+            SettingsView()
         }
         #endif
+    }
+
+    /// The outbid banner goes inside each screen, under the navigation bar, so it never covers it.
+    @ViewBuilder private var banner: some View {
+        let alerts = showsBanner ? outbid.alerts : []
+        if !alerts.isEmpty {
+            OutbidBanner(alerts: alerts) {
+                outbid.dismissAll()
+                if alerts.count == 1 { open(alerts[0].vehicleID) } else { openMyBids() }
+            } dismiss: {
+                outbid.dismissAll()
+            }
+            .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+        }
+    }
+
+    private func withBanner<Content: View>(_ content: Content) -> some View {
+        content
+            .safeAreaInset(edge: .top, spacing: 0) { banner }
+            .animation(reduceMotion ? nil : .default, value: outbid.alerts.map(\.id))
+    }
+
+    /// Keeps the open lot when an iPad window changes between tabs and split view.
+    private func carrySelection(toTabs tabs: Bool) {
+        if tabs {
+            guard let id = selectedVehicleID else { return }
+            if section == .myBids {
+                if myBidsPath.last != id { myBidsPath.append(id) }
+            } else if inventoryPath.last != id {
+                inventoryPath.append(id)
+            }
+        } else {
+            selectedVehicleID = (section == .myBids ? myBidsPath.last : inventoryPath.last) ?? selectedVehicleID
+        }
+    }
+
+    private func openMyBids() {
+        section = .myBids
+    }
+
+    /// Opens a lot where the buyer is: on top of the current tab on iPhone, in the detail column elsewhere.
+    private func open(_ id: Vehicle.ID) {
+        if usesTabs {
+            if section == .myBids {
+                if myBidsPath.last != id { myBidsPath.append(id) }
+            } else {
+                section = .inventory
+                if inventoryPath.last != id { inventoryPath.append(id) }
+            }
+        } else {
+            selectedVehicleID = id
+        }
     }
 
     /// Tells VoiceOver once when the connection drops or comes back. It lives here, not in the banner,
@@ -61,20 +141,26 @@ struct AppShell: View {
 
     #if os(iOS)
     private var tabView: some View {
-        TabView {
-            Tab(ShellSection.inventory.title, systemImage: ShellSection.inventory.symbol) {
+        TabView(selection: Binding(get: { section ?? .inventory }, set: { section = $0 })) {
+            Tab(ShellSection.inventory.title, systemImage: ShellSection.inventory.symbol, value: ShellSection.inventory) {
                 NavigationStack(path: $inventoryPath) {
-                    InventoryView(mode: .push(open: { id in if inventoryPath.last != id { inventoryPath.append(id) } }))
+                    withBanner(InventoryView(mode: .push(open: { id in if inventoryPath.last != id { inventoryPath.append(id) } })))
                         .toolbar { settingsButton }
                         .navigationDestination(for: Vehicle.ID.self) { id in
-                            DetailPlaceholder(vehicle: store.vehicle(withID: id))
+                            withBanner(DetailPlaceholder(vehicle: store.vehicle(withID: id)))
                         }
                 }
             }
-            Tab(ShellSection.myBids.title, systemImage: ShellSection.myBids.symbol) {
-                NavigationStack {
-                    MyBidsPlaceholder()
-                        .toolbar { settingsButton }
+            Tab(ShellSection.myBids.title, systemImage: ShellSection.myBids.symbol, value: ShellSection.myBids) {
+                NavigationStack(path: $myBidsPath) {
+                    withBanner(MyBidsView(
+                        mode: .push(open: { id in if myBidsPath.last != id { myBidsPath.append(id) } }),
+                        browseInventory: { section = .inventory }
+                    ))
+                    .toolbar { settingsButton }
+                    .navigationDestination(for: Vehicle.ID.self) { id in
+                        withBanner(DetailPlaceholder(vehicle: store.vehicle(withID: id)))
+                    }
                 }
             }
             .badge(myBidsBadge)
@@ -105,14 +191,14 @@ struct AppShell: View {
             .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 260)
             #endif
         } content: {
-            Group {
+            withBanner(Group {
                 switch section ?? .inventory {
                 case .inventory:
                     InventoryView(mode: .select($selectedVehicleID))
                 case .myBids:
-                    MyBidsPlaceholder()
+                    MyBidsView(mode: .select($selectedVehicleID), browseInventory: { section = .inventory })
                 }
-            }
+            })
             #if os(iOS)
             .toolbar { settingsButton }
             #endif
@@ -129,5 +215,5 @@ struct AppShell: View {
 }
 
 #Preview {
-    AppShell().environment(AuctionStore.live())
+    AppShell().environment(AuctionStore.live()).environment(OutbidCenter(store: AuctionStore.live()))
 }
