@@ -23,7 +23,7 @@ public struct Vehicle: Decodable, Sendable, Identifiable, Hashable {
     public let titleStatus: String
     public let province: String
     public let city: String
-    /// Zoneless local time, exactly as in the data. Time normalization lives in AuctionWindow.
+    /// Zoneless local time, exactly as in the data. Time normalization lives in AuctionSchedule.
     public let auctionStart: String
     public let startingBid: Int
     public let reservePrice: Int?
