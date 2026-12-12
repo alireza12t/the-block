@@ -1,10 +1,10 @@
 # Plan, Phase 3: QA, fixes and submission
 
-Status: draft for Alireza's approval, revised after a cold review by Fable (changes listed at the end). Same routine as Phase 2: one agent per job, findings become PR tasks, a fresh reviewer per PR, only the lead merges, everything logged in WORKFLOW.md.
+Status: approved by Alireza (2026-12-12) with one change: **full QA once every build feature is merged, not a reduced pass.** Revised after a cold review by Fable (changes listed at the end). Same routine as Phase 2: one agent per job, findings become PR tasks, a fresh reviewer per PR, only the lead merges, everything logged in WORKFLOW.md.
 
 Bug-fix PRs (Q6 and later): no visible Claude mention in commits or PR bodies (no "Requested by" line, no Co-Authored-By, no "Generated with" footer), per Alireza. WORKFLOW.md still records honestly which model did what.
 
-Starts when tasks 9 and 10 are merged. Task 11 (docs) runs alongside and finishes in Q9. Deadline: Alireza sends the repo link to the recruiter by Monday 2026-12-14. **Feature freeze: Sunday 18:00 Vancouver time.** After that, only fixes for broken flows.
+Starts when every build feature (tasks 9 and 10) is merged. Task 11 (docs) is folded into Q9, because the README needs the final QA screenshots. Deadline: Alireza sends the repo link to the recruiter by Monday 2026-12-14. **Feature freeze: Sunday 18:00 Vancouver time.** After that, only fixes for broken flows.
 
 ## Goal
 
@@ -14,10 +14,10 @@ A reviewer at OPENLANE clones the repo, runs it from the README in under 5 minut
 
 | # | Step | Who (model, effort) | Output | Done when |
 |---|---|---|---|---|
-| Q1 | **Device QA**: the 10 core flows on the primary devices, a screenshot smoke run on the others (matrix below). Dark mode and rotation on the key screens only (inventory, detail, bid sheet, My bids) | Sonnet, medium. One agent at a time (RAM) | `docs/qa/QA-REPORT.md` with a pass/fail table, `docs/qa/shots/` | Every cell filled; each fail has a screenshot and steps |
-| Q2 | **Accessibility**: `performAccessibilityAudit()` UI tests on every screen; Dynamic Type screenshots at default, AX3 and AX5; Bold Text, Increase Contrast, Reduce Motion, Reduce Transparency, dark mode on key screens. A real VoiceOver walk of one flow goes in Alireza's manual test (agents can't do it well) | Sonnet, high | Section in QA-REPORT, audit tests in a PR | Audits pass on all screens; no clipped car names or prices at AX5 |
+| Q1 | **Device QA, full**: all 10 core flows on every device in the matrix, in light and dark, with rotation on every iPhone and iPad, and both browsing views (Comfortable and Compact) | Sonnet, medium. One agent at a time (RAM) | `docs/qa/QA-REPORT.md` with a pass/fail table, `docs/qa/shots/` | Every cell filled; each fail has a screenshot and steps |
+| Q2 | **Accessibility, full**: `performAccessibilityAudit()` UI tests on every screen; Dynamic Type at XS, default, AX3 and AX5 on every screen; Bold Text, Increase Contrast, Reduce Motion, Reduce Transparency, dark mode on every screen; Mac keyboard-only path through all flows. A real VoiceOver walk of one flow goes in Alireza's manual test (agents can't do it well) | Sonnet, high | Section in QA-REPORT, audit tests in a PR | Audits pass on all screens; no clipped car names or prices at AX5 |
 | Q3 | **Network and edge cases**: realistic, fast, unreliable profiles; offline at launch, offline mid-bid, back online; slow and failed photos; Reset demo during a bid; re-anchor after a long gap (`-fixedNow`); a lot ending while the bid sheet is open; rival on and off | Sonnet, high | Section in QA-REPORT | Each case has expected vs actual |
-| Q4 | **Light performance check**: one XCTest that scrolls all 200 rows in both views with `XCTOSSignpostMetric.scrollingAndDecelerationMetric` and `XCTMemoryMetric`, plus a note on launch time. No hitch-threshold claims from a simulator | Sonnet, medium | Test in a PR, numbers in QA-REPORT | Runs green, numbers recorded |
+| Q4 | **Performance**: an XCTest that scrolls all 200 rows in both views with `XCTOSSignpostMetric.scrollingAndDecelerationMetric` and `XCTMemoryMetric`, launch time with `XCTApplicationLaunchMetric`, and one Instruments run (SwiftUI and Time Profiler) on iOS 18.6 to spot needless redraws. Numbers are reported as simulator numbers, with no device claims | Sonnet, medium | Test in a PR, numbers in QA-REPORT | Runs green, numbers recorded |
 | Q5 | **Final code review** (moved up): a cold read of the whole repo as an OPENLANE senior iOS interviewer would read it (architecture, naming, tests, dead code, comments, README truth) | Fable, high | Findings in QA-REPORT | Read-only, so it can run alongside Q1 to Q4 |
 | Q5b | **Usability review** (optional, cut first if time is short): an agent plays a 60-year-old traditional dealer and a 28-year-old tech-forward buyer doing five jobs cold | Opus, high | `docs/qa/USABILITY.md` | Findings ranked |
 | Q6 | **Triage and fix pass**: the lead merges all findings into one list (must-fix, should-fix, won't-fix with a reason). If a fix changes product behaviour, Alireza sees it first. Then one builder per file area, at most 2 at once, fresh reviewer per PR (Opus for the store or bid logic), CI green, lead merges. After that, a diff-only re-check by the Q5 reviewer | Lead (Opus); Sonnet medium builders; Sonnet high reviewers | PRs | All must-fix closed; failed QA cells re-run and green |
@@ -38,8 +38,8 @@ This Mac runs macOS 27.2.1 with Xcode 27.2. CI builds with Xcode 26.6 on macos-2
 | iPhone SE (3rd gen) | iOS 18.6 | **Primary**, all flows. Smallest screen, oldest OS, no Liquid Glass |
 | iPad Pro 13-inch | iOS 26.2 | **Primary**, all flows. Split view, portrait and landscape |
 | Mac (this Mac) | macOS 27.2 | **Primary**, all flows. Window at 960x600 and full screen, keyboard-only path |
-| iPhone 17 Pro Max | iOS 26.2 | Screenshot smoke run |
-| iPad mini | iOS 18.6 | Screenshot smoke run (narrow split view) |
+| iPhone 17 Pro Max | iOS 26.2 | All flows. Big screen, Liquid Glass |
+| iPad mini | iOS 18.6 | All flows. Narrow split view, compact width in portrait |
 
 QA simulators get a `TheBlock QA` prefix and are shut down by UDID after each run. Other projects' simulators are never touched.
 
@@ -80,7 +80,7 @@ Offline is covered by Q3. Turning Wi-Fi off on this Mac would also stop the runn
 
 ## Rough time
 
-Q1 to Q5: about 3 hours of agent time, with Q5 running alongside. Q6: 2 to 3 hours. Q7: Alireza, 15 minutes. Q8 to Q11: about 2 hours. Q12: 10 minutes.
+Q1 to Q5: about 5 to 6 hours of agent time for the full matrix, run one agent at a time, with Q5 alongside. Q6: 2 to 3 hours. Q7: Alireza, 15 minutes. Q8 to Q11: about 2 hours. Q12: 10 minutes.
 
 ## What changed after the cold review
 
@@ -88,7 +88,7 @@ Q1 to Q5: about 3 hours of agent time, with Q5 running alongside. Q6: 2 to 3 hou
 - The final code review moved before triage, so there's one fix pass, not two.
 - Alireza's manual test moved before the docs, with a Sunday 18:00 freeze.
 - The fresh-clone check moved to the very end, from the GitHub URL, on Sonnet.
-- QA matrix cut to 4 primary devices plus 2 smoke runs; dark and rotation only on key screens.
+- The reviewer suggested a smaller QA matrix; Alireza chose full QA on every device instead. QA agents still run one at a time for RAM, so it takes longer (about 5 to 6 hours of agent time).
 - Performance is a single XCTest metric run, not an Instruments study.
 - VoiceOver moved into Alireza's manual test; agents run the automated audits.
 - Manual test made deterministic, the clone step removed, and the Wi-Fi step replaced (it would cut off the agents).
