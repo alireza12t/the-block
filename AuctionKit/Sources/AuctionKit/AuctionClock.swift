@@ -1,8 +1,11 @@
 import Foundation
 import Synchronization
 
-/// Where the app gets the time from, and how it waits. Nothing outside the clock reads `Date()`
-/// or calls `Task.sleep`, so tests and UI tests can freeze or skip time.
+/// Where the app gets the time from, and how it waits. Everything that decides what a lot shows
+/// (the tick, lot state, the simulated network's delays) goes through it, so tests and UI tests can
+/// freeze or skip time. A few UI timers use real time on purpose and never touch lot state: the
+/// "Placing bid" hold, the outbid banner's auto dismiss, the VoiceOver announcement delay on the
+/// detail screen, and the "Copied" label after copying a VIN.
 public protocol AuctionClock: Sendable {
     var now: Date { get }
     func sleep(for seconds: TimeInterval) async throws

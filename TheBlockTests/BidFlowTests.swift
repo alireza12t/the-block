@@ -131,34 +131,37 @@ struct BidFlowTests {
     @Test func theSpinnerStaysUpForTheMinimumTime() async throws {
         let world = StoreWorld()
         let store = await loadedStore(world)
-        let flow = BidFlow(minimumSendingTime: .milliseconds(250))
+        let held = Recorded<Duration>()
+        let flow = BidFlow(minimumSendingTime: .seconds(60)) { held.values.append($0) }
         flow.sheetAppeared()
         let lot = try #require(store.liveLot())
-        let started = ContinuousClock.now
 
         _ = await flow.submit(.bid(amount: store.state(for: lot).minimumNextBid), vehicleID: lot.id, store: store)
 
-        #expect(ContinuousClock.now - started >= .milliseconds(240))
+        // The instant network answered at once, so the flow held for the rest of the minute.
+        #expect(held.values.count == 1)
+        #expect(held.values.allSatisfy { $0 > .seconds(50) && $0 <= .seconds(60) })
     }
 
     @Test func aLotThatEndsDuringTheHoldDoesNotShowWinning() async throws {
         let world = StoreWorld()
         let clock = world.clock
         let store = await loadedStore(world)
-        let flow = BidFlow(minimumSendingTime: .milliseconds(500))
-        flow.sheetAppeared()
         let lot = try #require(store.liveLot())
         let endsAt = try #require(store.windows[lot.id]).endsAt
         let amount = store.state(for: lot).minimumNextBid
-        // Once the bid has landed, the auction ends while the spinner is still held.
-        Task { @MainActor in
-            while store.state(for: lot).leader != .buyer { try? await Task.sleep(for: .milliseconds(5)) }
+        let leadingWhenHeld = Recorded<Bool>()
+        // The hold runs once the bid has landed. The auction ends while the spinner is still up.
+        let flow = BidFlow(minimumSendingTime: .seconds(60)) { _ in
+            leadingWhenHeld.values.append(store.state(for: lot).leader == .buyer)
             clock.set(endsAt.addingTimeInterval(1))
             store.tick()
         }
+        flow.sheetAppeared()
 
         let close = await flow.submit(.bid(amount: amount), vehicleID: lot.id, store: store)
 
+        #expect(leadingWhenHeld.values == [true])
         #expect(close)
         #expect(flow.banner == nil)
     }
@@ -320,8 +323,12 @@ struct BidFlowTests {
         // The sheet keeps drawing the lot as it was when sent, not the one where the buyer now leads.
         #expect(flow.heldState == before)
         #expect(store.state(for: lot).leader == .buyer)
+        // The sheet stays busy while it closes, but the detail bar under it isn't sending any more.
+        #expect(flow.sheetIsBusy(vehicleID: lot.id, store: store))
+        #expect(!flow.isSending(vehicleID: lot.id, store: store))
         flow.sheetDisappeared()
         #expect(flow.heldState == nil)
+        #expect(!flow.sheetIsBusy(vehicleID: lot.id, store: store))
     }
 
     @Test func aFailureLetsGoOfTheHeldLotSoTheSheetShowsTheTruth() async throws {
