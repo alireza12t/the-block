@@ -88,9 +88,7 @@ struct InventoryTests {
     // MARK: Segments
 
     private func results(_ store: AuctionStore, _ query: InventoryQuery) -> InventoryResults {
-        var states: [String: LotState] = [:]
-        for vehicle in store.vehicles { states[vehicle.id] = store.state(for: vehicle) }
-        return InventoryResults(vehicles: store.vehicles, states: states, windows: store.windows, query: query)
+        InventoryResults(vehicles: store.vehicles, facts: store.listFacts.byID, prices: store.listPrices.byID, query: query)
     }
 
     @Test func segmentCountsMatchThePlan() async {

@@ -18,7 +18,7 @@ struct VehicleDetailView: View {
     @State private var bidFlow = BidFlow(minimumSendingTime: LaunchConfiguration.current.sendingTime)
 
     var body: some View {
-        // Not `state(for:)`: its fallback reads the clock, which would redraw this whole screen every second.
+        // Nil until the lots are loaded: show a spinner rather than a lot the store doesn't list yet.
         if let state = store.state(forVehicleID: vehicle.id) {
             content(state)
         } else {

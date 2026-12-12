@@ -66,6 +66,11 @@ final class AuctionStore {
     /// A one-time message for the buyer (for example "Auctions restarted..."). Clear it with `dismissNotice()`.
     private(set) var notice: String?
     private(set) var events: [AuctionEvent] = []
+    /// Each lot's phase, window, Buy now and reserve: what the inventory list filters and orders by.
+    /// Replaced only when one of those changes, not on every bid or tick.
+    private(set) var listFacts = ListValues<LotListFacts>()
+    /// Each lot's current price, for the price sorts. Replaced when a price changes.
+    private(set) var listPrices = ListValues<Int>()
 
     var networkProfile: NetworkProfile {
         didSet { conditions.profile = networkProfile }
@@ -83,11 +88,16 @@ final class AuctionStore {
     @ObservationIgnored private let conditions: NetworkConditions
     @ObservationIgnored private var schedule = AuctionSchedule(vehicles: [])
     @ObservationIgnored private var vehiclesByID: [String: Vehicle] = [:]
-    /// One small observable box per lot, so a change to one lot only redraws views that read that lot.
+    /// One small observable box per lot. A view that reads a lot through `state(for:)` is redrawn only
+    /// when that lot changes. The inventory list reads `listFacts` instead of every box.
     @ObservationIgnored private var lotBoxes: [String: LotBox] = [:]
     /// From the last snapshot adopted. A request carries the epoch it was sent in.
     @ObservationIgnored private var epoch = 0
     @ObservationIgnored private var revision = 0
+    /// The time the lot boxes were last derived at.
+    @ObservationIgnored private var refreshedAt: Date
+    /// Set when `vehicles` was replaced, so the list facts are republished even if they look the same.
+    @ObservationIgnored private var vehiclesReplaced = false
     /// The once-a-second loop. Visible so tests can wait for it to finish after `stop()`.
     @ObservationIgnored private(set) var tickTask: Task<Void, Never>?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
@@ -119,6 +129,7 @@ final class AuctionStore {
         let launchTime = clock.now
         now = launchTime
         nowMinute = Self.minute(of: launchTime)
+        refreshedAt = launchTime
         let opening = ledgerStore.open(now: launchTime, startEmpty: resetLedger)
         ledger = opening.ledger
         notice = opening.notice
@@ -182,7 +193,10 @@ final class AuctionStore {
     /// The lot as of the last tick (and as of any accepted request). Reading it only watches this one
     /// lot, so a change to another lot doesn't redraw the caller.
     func state(for vehicle: Vehicle) -> LotState {
-        lotBoxes[vehicle.id]?.state ?? derive(vehicle, at: now)
+        if let state = state(forVehicleID: vehicle.id) { return state }
+        // Only a vehicle the store doesn't list gets here. Derived at the last refresh, not `now`,
+        // so the caller isn't redrawn every second.
+        return derive(vehicle, at: refreshedAt)
     }
 
     func state(forVehicleID id: String) -> LotState? {
@@ -361,6 +375,7 @@ final class AuctionStore {
         unscheduled = schedule.malformed
         vehicles = scheduled
         vehiclesByID = Dictionary(uniqueKeysWithValues: scheduled.map { ($0.id, $0) })
+        vehiclesReplaced = true
         adopt(installed.snapshot)
         if installed.reanchored {
             notice = installed.clearedBids ? "Auctions restarted. Your earlier bids were cleared." : "Auctions restarted."
@@ -372,10 +387,14 @@ final class AuctionStore {
         refreshStates(emitEvents: true)
     }
 
+    private func window(for vehicle: Vehicle) -> AuctionWindow {
+        windows[vehicle.id] ?? AuctionWindow(startsAt: .distantPast, endsAt: .distantPast)
+    }
+
     private func derive(_ vehicle: Vehicle, at time: Date) -> LotState {
         LotState.derive(
             vehicle: vehicle,
-            window: windows[vehicle.id] ?? AuctionWindow(startsAt: .distantPast, endsAt: .distantPast),
+            window: window(for: vehicle),
             actions: ledger.actions(for: vehicle.id),
             rival: RivalBidder(isEnabled: rivalEnabled),
             now: time
@@ -385,11 +404,16 @@ final class AuctionStore {
     /// Recomputes every lot at `now`, updates only the lots that changed, and (when asked) turns the
     /// changes into events. The first look at a lot never produces an event.
     private func refreshStates(emitEvents: Bool) {
+        refreshedAt = now
         var boxes: [String: LotBox] = [:]
         boxes.reserveCapacity(vehicles.count)
         var added: [AuctionEvent] = []
+        var facts: [String: LotListFacts] = [:]
+        var prices: [String: Int] = [:]
         for vehicle in vehicles {
             let new = derive(vehicle, at: now)
+            facts[vehicle.id] = LotListFacts(state: new, window: window(for: vehicle))
+            prices[vehicle.id] = new.currentBid ?? new.startingBid
             if let box = lotBoxes[vehicle.id] {
                 if box.state != new {
                     if emitEvents { added += AuctionEvent.changes(from: box.state, to: new) }
@@ -402,6 +426,9 @@ final class AuctionStore {
         }
         lotBoxes = boxes
         if !added.isEmpty { events = Array((events + added).suffix(200)) }
+        if let next = listFacts.replaced(with: facts, force: vehiclesReplaced) { listFacts = next }
+        if let next = listPrices.replaced(with: prices) { listPrices = next }
+        vehiclesReplaced = false
     }
 
     private func connectionChanged(online: Bool) {

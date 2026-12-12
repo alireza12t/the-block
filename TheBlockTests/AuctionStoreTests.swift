@@ -332,6 +332,33 @@ struct AuctionStoreTests {
         #expect(watchedChanged.isSet)
     }
 
+    @Test func theListFactsOnlyChangeWhenMembershipOrOrderCan() async throws {
+        let world = StoreWorld()
+        let store = world.makeStore()
+        await store.load()
+        // No reserve and no Buy now: a bid changes the price and the leader, nothing the list filters on.
+        let lot = try #require(store.vehicles.first { vehicle in
+            guard vehicle.reservePrice == nil, vehicle.buyNowPrice == nil else { return false }
+            if case .live = store.state(for: vehicle).phase { return true }
+            return false
+        })
+
+        let factsChanged = Flag()
+        let pricesChanged = Flag()
+        withObservationTracking { _ = store.listFacts } onChange: { factsChanged.set() }
+        withObservationTracking { _ = store.listPrices } onChange: { pricesChanged.set() }
+        // A step above the minimum, so the price moves even on a lot with no bids yet.
+        _ = await store.placeBid(vehicleID: lot.id, amount: store.state(for: lot).minimumNextBid + 100)
+        #expect(store.state(for: lot).leader == .buyer)
+        #expect(!factsChanged.isSet, "a bid that moves no lot between lists must not re-filter the list")
+        #expect(pricesChanged.isSet)
+
+        // The plan says 3 lots end within 10 minutes of the anchor.
+        world.clock.advance(by: 10 * 60)
+        store.tick()
+        #expect(factsChanged.isSet)
+    }
+
     // MARK: Events
 
     @Test func outbidIsReportedOnceAndNeverAtLaunch() async throws {

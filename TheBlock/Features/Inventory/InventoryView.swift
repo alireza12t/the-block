@@ -22,6 +22,7 @@ struct InventoryView: View {
     @State private var photoReloadToken = 0
     @State private var prefetcher = Prefetcher()
     @State private var refreshFailed = false
+    @State private var resultsCache = InventoryResultsCache()
     @FocusState private var searchFocused: Bool
 
     var body: some View {
@@ -137,12 +138,7 @@ struct InventoryView: View {
     private func rows(_ results: InventoryResults) -> some View {
         let photoSize = layout.photoSize(listWidth: listWidth)
         return ForEach(results.shown) { vehicle in
-            let row = LotRow(
-                content: LotRowContent(vehicle: vehicle, state: store.state(for: vehicle)),
-                layout: layout,
-                photoSize: photoSize,
-                reloadToken: photoReloadToken
-            )
+            let row = InventoryLotRow(vehicle: vehicle, layout: layout, photoSize: photoSize, reloadToken: photoReloadToken)
             Group {
                 switch mode {
                 case .push(let open):
@@ -172,10 +168,15 @@ struct InventoryView: View {
 
     // MARK: Results
 
+    /// Reads only what decides which lots show and in what order, never the 200 lot states, so a
+    /// bid on one lot redraws that row and not the list. Prices are read only by the price sorts.
     private var results: InventoryResults {
-        var states: [String: LotState] = [:]
-        for vehicle in store.vehicles { states[vehicle.id] = store.state(for: vehicle) }
-        return InventoryResults(vehicles: store.vehicles, states: states, windows: store.windows, query: query)
+        let facts = store.listFacts
+        let prices = query.sort.usesPrice ? store.listPrices : nil
+        let key = InventoryResultsCache.Key(query: query, factsRevision: facts.revision, pricesRevision: prices?.revision)
+        return resultsCache.results(for: key) {
+            InventoryResults(vehicles: store.vehicles, facts: facts.byID, prices: prices?.byID, query: query)
+        }
     }
 
     private var bodyStyles: [String] {
@@ -321,9 +322,7 @@ struct InventoryView: View {
     }
 
     private func count(_ query: InventoryQuery) -> Int {
-        var states: [String: LotState] = [:]
-        for vehicle in store.vehicles { states[vehicle.id] = store.state(for: vehicle) }
-        return InventoryResults(vehicles: store.vehicles, states: states, windows: store.windows, query: query).shown.count
+        InventoryResults(vehicles: store.vehicles, facts: store.listFacts.byID, prices: nil, query: query).shown.count
     }
 
     // MARK: Keyboard
@@ -335,6 +334,25 @@ struct InventoryView: View {
             .frame(width: 0, height: 0)
             .opacity(0)
             .accessibilityHidden(true)
+    }
+}
+
+/// One row. It reads its own lot, so a change to another lot doesn't redraw it.
+private struct InventoryLotRow: View {
+    let vehicle: Vehicle
+    let layout: RowLayout
+    let photoSize: CGSize?
+    let reloadToken: Int
+
+    @Environment(AuctionStore.self) private var store
+
+    var body: some View {
+        LotRow(
+            content: LotRowContent(vehicle: vehicle, state: store.state(for: vehicle)),
+            layout: layout,
+            photoSize: photoSize,
+            reloadToken: reloadToken
+        )
     }
 }
 
