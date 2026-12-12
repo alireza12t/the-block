@@ -24,3 +24,4 @@ Working log, filled in as we go. Times are UTC.
 | 18:21 | Cold plan review, a different model from the planner | Reviewer (Fable) | 8 must-fix items: auction length vs re-anchor, rival with no ceiling on 45 lots, unstable hash, JSON location vs package tests, project file conflicts, Xcode 26 claim unverified, task 2 and 3 overlap, shell too late. Measured the data and the toolchain |
 | 18:25 | Fix pass, 11 tasks | Lead (Opus) | Decisions 17 to 19 |
 | 18:36 | Alireza asks for onboarding plus a Settings toggle to balance older and younger dealers. New board 5 on the canvas, plan and tasks 7 and 10 updated | Alireza, Lead (Opus) | Lead first argued for no mode switch; Alireza chose onboarding + toggle |
+| 18:44 | Alireza approves the plan and asks for a realistic simulated network (variable delays, failures, loading and error states). Folded into tasks 5, 7, 9 and 10. Phase 2 starts | Alireza, Lead (Opus) | |

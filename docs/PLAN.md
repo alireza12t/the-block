@@ -101,7 +101,8 @@ TheBlock.xcodeproj
 │   │   ├── BidRules.swift           $100 step, minimum next bid, what's allowed
 │   │   ├── RivalBidder.swift        the simulated rival, a pure function
 │   │   ├── LotState.swift           the bid state machine (derive state from events)
-│   │   └── BuyerLedger.swift        the buyer's saved actions + anchor, Codable
+│   │   ├── BuyerLedger.swift        the buyer's saved actions + anchor, Codable
+│   │   └── AuctionService.swift     protocol + SimulatedAuctionService (random delay, occasional failure)
 │   └── Tests/AuctionKitTests/       unit tests, run with `swift test` in seconds
 ├── TheBlock/                    multiplatform app target (iPhone, iPad, Mac)
 │   ├── App/                     TheBlockApp, Mac menu commands, launch arguments
@@ -153,6 +154,21 @@ Why this shape: it's easy to test (feed events and a time, check the result), a 
 - Layout: `TabView` (Inventory, My bids with a badge) on iPhone; `NavigationSplitView` on iPad and Mac. Bid and buy now are sheets (centered on iPad and Mac).
 - Newer looks behind one modifier each: `glassBar()` uses `.glassEffect` on iOS/macOS 26 and `.regularMaterial` before; `symbolDraw()` uses Draw On on 26 and a plain symbol before.
 
+### Simulated network (Alireza's request)
+
+There's no real server, but the app should feel like it has one. Every call goes through an `AuctionService` protocol: `loadInventory()`, `placeBid(lot, amount)`, `buyNow(lot)`. `SimulatedAuctionService` waits a random, non-fixed time and sometimes fails:
+
+| Call | Delay | Failure rate (Realistic) |
+|---|---|---|
+| Load inventory | 0.6 to 2.0 s | about 1 in 10 |
+| Place bid, buy now | 0.4 to 1.5 s | about 1 in 12 |
+
+- The delay and the failure come from an injected random source, so tests use a seeded one (or zero delay, no failures) and are deterministic.
+- The server rules run when the request "arrives", after the delay, against the state at that moment. So a bid can come back "The auction ended before your bid arrived" or "Another bidder got there first. The new minimum is $X" (the rival bid during the wait). Both are normal `BidRules` reasons, no new screens.
+- A failed bid never adds an action to the ledger. The message says plainly: "Couldn't reach the auction. Your bid wasn't placed." with Try again.
+- Network profile in Settings: **Realistic** (default: delays and occasional failures), **Fast** (short delays, no failures, for demos), **Unreliable** (failures about 1 in 3, to show the error states). Launch argument `-networkProfile instant|realistic|unreliable`; UI tests use `instant`.
+- UI states: inventory shows skeleton rows while loading, a full-screen error with Retry if the first load fails, and pull to refresh. The bid sheet's confirm button becomes a spinner with "Placing bid…", the sheet can't be dismissed while it's in flight, and a failure shows an inline error with Try again. Buy now works the same. VoiceOver announces "Placing bid", then the result.
+
 ### Risky parts, and how we handle them
 
 | Risk | Handling |
@@ -174,12 +190,12 @@ Each task is one branch (`task/NN-name`) and one PR into `main` on the fork. A f
 | 2 | **Time normalization**: `AuctionSchedule` (parse, anchor, shift, 24 h length, phase, ending soon, re-anchor rule) | Opus | Opus | 1 | Tests with an injected clock: zoneless parsing, phase boundaries, ending soon at 5 min, the 65 / 30 / 105 mix at the anchor, re-anchor when nothing is live |
 | 3 | **Bid rules and state machine**: `BidRules`, `LotState.derive`, outcomes, `BuyerLedger` (no rival yet) | Opus | Opus | 1 (beside 2) | Tests: $100 step, minimum with and without bids, every `validate` reason, reserve met / not met / none, buy now ends it and hides at the price, every outcome, replay gives the same state |
 | 4 | **Simulated rival**: `RivalBidder` plugged into `derive` | Opus | Opus | 3 | Tests: golden hash values, about half the lots, delay range, ceiling on all three lot types, no reply in the last 30 s, no reply when off |
-| 5 | **Store and persistence**: `AuctionStore`, clock, once-a-second tick and diff, ledger file (folder, bad file), reset, re-anchor notice, launch arguments | Sonnet | Opus | 2, 4 | Unit tests: place, outbid once (not at launch), reset, relaunch against a temp file restores state |
+| 5 | **Store, persistence and simulated network**: `AuctionService` + `SimulatedAuctionService` (random delay, failures, profiles, rules checked on arrival), `AuctionStore` with loading / loaded / failed states and in-flight bids, clock, once-a-second tick and diff, ledger file (folder, bad file), reset, re-anchor notice, launch arguments | Sonnet | Opus | 2, 4 | Unit tests with a seeded random source: place, failed bid leaves the ledger unchanged, auction ended during the delay, rival bid during the delay, outbid once (not at launch), reset, relaunch against a temp file restores state |
 | 6 | **Design system, shell and query**: color assets, StatusBadge, formatters (CAD by locale, km, province), `glassBar` and `symbolDraw` modifiers, adaptive shell (TabView on iPhone, NavigationSplitView on iPad and Mac) with placeholder screens, `InventoryQuery` with tests | Sonnet | Sonnet | 1 (beside 2 to 4) | Query tests pass; shell runs on iPhone, iPad and Mac; token colors match the token board (light, dark) |
-| 7 | **Inventory**: list rows in both browsing views (Comfortable and Compact), search, Live / Upcoming / Ended switch, filter sheet, sort, empty states, combined VoiceOver row labels, rows that stack at large text | Sonnet | Sonnet | 5, 6 | Screenshots match board 1 and board 5 (both views) in light, dark and largest text; search finds by make, model, VIN and lot |
+| 7 | **Inventory**: skeleton loading rows, first-load error with Retry, pull to refresh; list rows in both browsing views (Comfortable and Compact), search, Live / Upcoming / Ended switch, filter sheet, sort, empty states, combined VoiceOver row labels, rows that stack at large text | Sonnet | Sonnet | 5, 6 | Screenshots match board 1 and board 5 (both views) in light, dark and largest text; search finds by make, model, VIN and lot |
 | 8 | **Vehicle detail**: photos with arrows and placeholder, status and price, condition with grade words, damage or "No damage reported", title warning, specs, seller, glass bid bar (buttons only), tab bar hidden | Sonnet | Sonnet | 7 | Screenshots match board 2; offline shows placeholders; VoiceOver labels on every section |
-| 9 | **Bid and buy now**: one-step bid sheet (stepper with adjustable action, chips, confirm), buy now sheet, can't-bid states, result banner, the bid flow UI test with `performAccessibilityAudit()`. **Minimum bar is done here.** | Sonnet | Opus | 8 | UI test passes on iPhone; audit passes; all bid states reachable |
-| 10 | **Welcome, Settings, My bids and polish**: first-launch welcome screen and Settings (browsing view, Reset demo, show welcome again; ⌘, on Mac), My bids tab with badge (rows follow the browsing view), outbid banner, haptics, symbol animations (Draw On, bounce, pulse; off with Reduce Motion), Mac menu commands and shortcuts | Sonnet | Sonnet | 9 | Welcome shows once and Settings switches the view live; a UI test picks Compact on first launch; screenshots of My bids; outbid shows once; Mac keyboard path works (⌘F, Return) |
+| 9 | **Bid and buy now**: one-step bid sheet (stepper with adjustable action, chips, confirm), "Placing bid…" in-flight state, inline failure with Try again, ended-or-outbid-while-sending messages, buy now sheet, can't-bid states, result banner, the bid flow UI test with `performAccessibilityAudit()`. **Minimum bar is done here.** | Sonnet | Opus | 8 | UI test passes on iPhone; audit passes; all bid states reachable |
+| 10 | **Welcome, Settings, My bids and polish**: first-launch welcome screen and Settings (browsing view, network profile, Reset demo, show welcome again; ⌘, on Mac), My bids tab with badge (rows follow the browsing view), outbid banner, haptics, symbol animations (Draw On, bounce, pulse; off with Reduce Motion), Mac menu commands and shortcuts | Sonnet | Sonnet | 9 | Welcome shows once and Settings switches the view live; a UI test picks Compact on first launch; screenshots of My bids; outbid shows once; Mac keyboard path works (⌘F, Return) |
 | 11 | **Docs and screenshots**: README per SUBMISSION.md (link to the original challenge), screenshots, WALKTHROUGH-PREP, finish WORKFLOW and DECISIONS; `docs/learning/` with the auction brief, podcast scripts and the animated explainer (link to the explainer artifact, audio left out of git or linked), plus a short README and WORKFLOW note on how the domain was learned with AI. Sources: explainer `podcast/kids-explainer/` (index.html, mp3, audio/manifest.json; needs http serving for audio), primer Claude Doc exported to Markdown, scripts `podcast/car-auction-podcast-script.txt` and `podcast/kids/scenes.txt`. Both pages are public now, so the README links them directly (explainer https://claude.ai/artifact/7i5XadaMyfDjUeWUdjpCLY, primer https://claude.ai/artifact/Y3HTxCMsSGtjA7rWUnbavw), with committed copies as a backup | Sonnet, Haiku for screenshot sorting | Fable (final review) | 10 | A fresh clone builds from the README alone; CI green |
 
 Waves: 1; then 2, 3 and 6 can overlap (max 2 builds at once; 2 and 3 are logic-only and build fast); 4 after 3; 5 after 2 and 4; then 7 to 11 in order.
