@@ -141,9 +141,6 @@ struct SettingsView: View {
         .onChange(of: store.networkProfile) { _, profile in
             UserDefaults.standard.set(profile.rawValue, forKey: SettingsKey.networkProfile)
         }
-        .onChange(of: store.rivalEnabled) { _, on in
-            UserDefaults.standard.set(on, forKey: SettingsKey.rivalEnabled)
-        }
         .resetDemoConfirmation(isPresented: $confirmingReset, store: store)
         .confirmationDialog(
             "Restart demo auctions?",
@@ -151,7 +148,13 @@ struct SettingsView: View {
             titleVisibility: .visible,
             presenting: pendingRival
         ) { rival in
-            Button("Restart", role: .destructive) { Task { await store.resetDemo(rivalEnabled: rival) } }
+            Button("Restart", role: .destructive) {
+                Task {
+                    await store.resetDemo(rivalEnabled: rival)
+                    // Saved only once the restart went through, so the next launch never replays these bids under another setting.
+                    UserDefaults.standard.set(store.rivalEnabled, forKey: SettingsKey.rivalEnabled)
+                }
+            }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("Turning other bidders on or off restarts the demo auctions and clears your bids.")
