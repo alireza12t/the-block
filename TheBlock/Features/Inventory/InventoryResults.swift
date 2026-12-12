@@ -8,14 +8,17 @@ struct InventoryResults {
     let counts: [AuctionPhase: Int]
     let indexByID: [String: Int]
 
-    init(vehicles: [Vehicle], states: [String: LotState], windows: [String: AuctionWindow], query: InventoryQuery) {
-        // The query's closures can't touch the store, so they read this snapshot.
+    /// - Parameters:
+    ///   - facts: each lot's `LotListFacts` (phase, window, Buy now, reserve).
+    ///   - prices: each lot's current price. Only the price sorts need it; nil uses the seed price.
+    init(vehicles: [Vehicle], facts: [String: LotListFacts], prices: [String: Int]?, query: InventoryQuery) {
+        // The query's closures can't touch the store, so they read these copies.
         let lookups = InventoryQuery.Lookups(
-            phase: { states[$0.id]?.phase.kind ?? .ended },
-            window: { windows[$0.id] ?? AuctionWindow(startsAt: .distantPast, endsAt: .distantPast) },
-            currentPrice: { vehicle in states[vehicle.id].map { $0.currentBid ?? $0.startingBid } ?? vehicle.startingBid },
-            reserveMetOrNone: { states[$0.id]?.reserveStatus != .notMet },
-            buyNowInPlay: { states[$0.id]?.buyNowPriceInPlay != nil }
+            phase: { facts[$0.id]?.phase ?? .ended },
+            window: { facts[$0.id]?.window ?? AuctionWindow(startsAt: .distantPast, endsAt: .distantPast) },
+            currentPrice: { prices?[$0.id] ?? $0.currentBid ?? $0.startingBid },
+            reserveMetOrNone: { facts[$0.id]?.reserveMetOrNone ?? true },
+            buyNowInPlay: { facts[$0.id]?.buyNowInPlay ?? false }
         )
         var everyPhase = query
         everyPhase.phase = nil
@@ -32,6 +35,29 @@ struct InventoryResults {
     }
 
     func count(_ phase: AuctionPhase) -> Int { counts[phase] ?? 0 }
+}
+
+/// The last results and what they were built from, so the list only filters and sorts again when
+/// the query or the facts it reads change.
+@MainActor
+final class InventoryResultsCache {
+    struct Key: Equatable {
+        let query: InventoryQuery
+        let factsRevision: Int
+        /// Nil when the sort doesn't use prices.
+        let pricesRevision: Int?
+    }
+
+    private var key: Key?
+    private var cached: InventoryResults?
+
+    func results(for key: Key, build: () -> InventoryResults) -> InventoryResults {
+        if let cached, key == self.key { return cached }
+        let built = build()
+        self.key = key
+        cached = built
+        return built
+    }
 }
 
 /// Which photos to warm up as a row appears: the next few rows below it.
