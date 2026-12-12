@@ -128,11 +128,11 @@ The core idea, and the thing to show first in the walkthrough: **lot state is de
 `LotState.derive(vehicle, window, actions, rival, now) -> LotState` is a pure function. It starts from the seed data (starting bid, current bid, bid count), replays the buyer's actions for that lot in time order, lets the rival answer each buyer bid, and stops at `now`. It returns:
 
 - `phase`: `.upcoming(startsAt)`, `.live(endsAt, endingSoon)`, `.ended(outcome)`. Absolute dates, so the state doesn't change every second.
-- `currentBid`, `bidCount`, `leader` (`.nobody`, `.buyer`, `.otherDealer`)
-- `minimumNextBid`, `reserveStatus` (`.met`, `.notMet`, `.none`), `buyNowAvailable`
-- `outcome` when ended: `.won`, `.highBidderReserveNotMet`, `.soldToOther`, `.endedReserveNotMet`, `.noBids`, `.bought`
+- `currentBid`, `bidCount`, `leader` (`.nobody`, `.buyer`, `.otherDealer`), `buyerHighestBid`, `buyerInvolved` (bid or bought, for My bids)
+- `minimumNextBid`, `reserveStatus` (`.met`, `.notMet`, `.noReserve`), `buyNowAvailable`
+- `outcome` when ended: `.won`, `.wonByBuyNow`, `.reserveNotMet` (you were high, below reserve), `.lostToHigherBid` (you bid, another dealer was high), `.soldToOther` and `.endedReserveNotMet` (you never bid), `.endedNoBids`
 
-Placing a bid is a separate check, `BidRules.validate(amount, state, now)`, which returns `.ok` or a reason: `.notOpenYet`, `.ended`, `.belowMinimum`, `.notAStep`, `.alreadyLeading`, `.atOrAboveBuyNow` (use Buy now instead), `.alreadyBought`. The store appends the action only when it's `.ok`. More rules: you can't bid while you're the high bidder; Buy now only while live; on upcoming lots the seed current bid shows as "pre-bids"; a bid placed before the rival answers is just the next event in the replay.
+Placing a bid is a separate check, `BidRules.validate(amount, state, now)`, which returns `.ok` or a reason: `.notOpenYet`, `.ended`, `.belowMinimum`, `.notAStep`, `.alreadyLeading`, `.atOrAboveBuyNow` (use Buy now instead), `.alreadyBought`. `BidRules.validateBuyNow(state, now)` does the same for Buy now. The store appends the action only when it's `.ok`, stamped with the same `now` it validated against. A rival reply at the same instant as a buyer action replays first. More rules: you can't bid while you're the high bidder; Buy now only while live; on upcoming lots the seed current bid shows as "pre-bids"; a bid placed before the rival answers is just the next event in the replay.
 
 Why this shape: it's easy to test (feed events and a time, check the result), a relaunch can't get out of sync, the rival can't lose a reply, and "Reset demo" is just a new anchor and an empty list.
 

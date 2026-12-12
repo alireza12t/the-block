@@ -18,4 +18,19 @@ public struct BuyerLedger: Codable, Sendable, Hashable {
     public func actions(for vehicleID: String) -> [BuyerAction] {
         actions.filter { $0.vehicleID == vehicleID }
     }
+
+    // Save and load with these. Dates stay as full-precision seconds (deferredToDate): the replay
+    // compares action times with rival reply times to the instant, and rounding could reorder them.
+    public static var jsonEncoder: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .deferredToDate
+        encoder.outputFormatting = [.sortedKeys]
+        return encoder
+    }
+
+    public static var jsonDecoder: JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .deferredToDate
+        return decoder
+    }
 }

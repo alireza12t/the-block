@@ -56,6 +56,14 @@ struct LotStateTests {
         #expect(!state.isBought)
     }
 
+    @Test func bidExactlyAtTheStartIsAccepted() {
+        let atStart = Fixture.state(ram, now: Fixture.start)
+        #expect(BidRules.validate(amount: 34_100, state: atStart, now: Fixture.start) == .ok)
+        let state = Fixture.state(ram, [Fixture.bid(ram, 34_100, at: Fixture.start)], now: Fixture.start)
+        #expect(state.currentBid == 34_100)
+        #expect(state.leader == .buyer)
+    }
+
     @Test func endingSoonInTheLastFiveMinutes() {
         let now = Fixture.window.endsAt.addingTimeInterval(-60)
         #expect(Fixture.state(ram, now: now).phase == .live(endsAt: Fixture.window.endsAt, endingSoon: true))
@@ -131,6 +139,14 @@ struct LotStateTests {
         #expect(state.bidCount == 9)
         #expect(!state.buyNowAvailable)
         #expect(state.buyNowPriceInPlay == nil)
+    }
+
+    @Test func buyerInvolvedCoversBidsAndBuyNow() {
+        #expect(!Fixture.state(ram).buyerInvolved)
+        #expect(Fixture.state(ram, [Fixture.bid(ram, 34_100, at: Fixture.live)]).buyerInvolved)
+        let bought = Fixture.state(ram, [Fixture.buyNow(ram, at: Fixture.live)])
+        #expect(bought.buyerInvolved)
+        #expect(!bought.hasBuyerBid)
     }
 
     @Test func buyNowStaysTheOutcomeAfterTheWindowCloses() {
@@ -287,6 +303,23 @@ struct LotStateTests {
         // Off-step replies are dropped.
         let offStep = Fixture.state(ram, [Fixture.bid(ram, 34_100, at: t)], rival: StepRival(step: 50), now: t.addingTimeInterval(10))
         #expect(offStep.leader == .buyer)
+    }
+
+    @Test func bidAtTheExactInstantOfARivalReplySurvivesReplay() {
+        let lot = Fixture.vehicle(currentBid: 20_000, bidCount: 3)
+        let t = Fixture.live
+        let first = Fixture.bid(lot, 20_100, at: t)
+        let replyAt = t.addingTimeInterval(5)
+        // At replyAt the store sees the rival leading at 20,200 and accepts 20,300.
+        let seen = Fixture.state(lot, [first], rival: StepRival(), now: replyAt)
+        #expect(seen.leader == .otherDealer)
+        #expect(BidRules.validate(amount: 20_300, state: seen, now: replyAt) == .ok)
+        // After a relaunch the same bid must still be there.
+        let replayed = Fixture.state(lot, [first, Fixture.bid(lot, 20_300, at: replyAt)], rival: StepRival(), now: replyAt.addingTimeInterval(1))
+        #expect(replayed.buyerHighestBid == 20_300)
+        #expect(replayed.currentBid == 20_300)
+        #expect(replayed.leader == .buyer)
+        #expect(replayed.bidCount == 3 + 3)
     }
 
     @Test func buyerCanBidAgainAfterBeingOutbid() {

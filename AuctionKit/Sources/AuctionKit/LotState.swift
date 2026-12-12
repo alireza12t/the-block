@@ -102,6 +102,9 @@ public struct LotState: Sendable, Hashable {
     }
 
     public var hasBuyerBid: Bool { buyerHighestBid != nil }
+
+    /// The buyer bid on this lot or bought it. Use this to pick lots for My bids.
+    public var buyerInvolved: Bool { hasBuyerBid || isBought }
 }
 
 extension LotState {
@@ -122,7 +125,8 @@ extension LotState {
 
         var pending: PendingReply?
         for action in ordered {
-            if let reply = pending, reply.bid.at < action.date {
+            // A reply at the same instant goes first, matching what `derive(now:)` showed the store then.
+            if let reply = pending, reply.bid.at <= action.date {
                 book.applyRival(reply)
                 pending = nil
             }

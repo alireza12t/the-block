@@ -32,7 +32,28 @@ struct BuyerLedgerTests {
         var ledger = BuyerLedger(anchor: anchor)
         ledger.append(.bid(vehicleID: "a", amount: 10_000, at: anchor.addingTimeInterval(1.5)))
         ledger.append(.buyNow(vehicleID: "a", at: anchor.addingTimeInterval(9)))
-        let data = try JSONEncoder().encode(ledger)
-        #expect(try JSONDecoder().decode(BuyerLedger.self, from: data) == ledger)
+        let data = try BuyerLedger.jsonEncoder.encode(ledger)
+        #expect(try BuyerLedger.jsonDecoder.decode(BuyerLedger.self, from: data) == ledger)
+    }
+
+    /// Pins the saved file's shape. Changing it breaks ledgers already on devices.
+    @Test func goldenJSON() throws {
+        let anchor = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        var ledger = BuyerLedger(anchor: anchor)
+        ledger.append(.bid(vehicleID: "a", amount: 20_100, at: anchor))
+        ledger.append(.buyNow(vehicleID: "a", at: anchor.addingTimeInterval(5.5)))
+        let golden = #"{"actions":[{"bid":{"amount":20100,"at":800000000,"vehicleID":"a"}},{"buyNow":{"at":800000005.5,"vehicleID":"a"}}],"anchor":800000000}"#
+        let encoded = try BuyerLedger.jsonEncoder.encode(ledger)
+        #expect(String(decoding: encoded, as: UTF8.self) == golden)
+        #expect(try BuyerLedger.jsonDecoder.decode(BuyerLedger.self, from: Data(golden.utf8)) == ledger)
+    }
+
+    @Test func datesKeepSubMillisecondPrecision() throws {
+        let at = Date(timeIntervalSinceReferenceDate: 800_000_000.123456)
+        var ledger = BuyerLedger(anchor: at)
+        ledger.append(.bid(vehicleID: "a", amount: 10_000, at: at))
+        let decoded = try BuyerLedger.jsonDecoder.decode(BuyerLedger.self, from: BuyerLedger.jsonEncoder.encode(ledger))
+        #expect(decoded.anchor == at)
+        #expect(decoded.actions.first?.date == at)
     }
 }
