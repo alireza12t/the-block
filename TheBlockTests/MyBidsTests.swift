@@ -146,7 +146,7 @@ struct MyBidsTests {
         center.consume()
         #expect(center.alerts.count == 1, "the events were taken once")
 
-        store.resetDemo()
+        await store.resetDemo()
         #expect(center.alerts.isEmpty)
     }
 
@@ -188,7 +188,7 @@ struct MyBidsTests {
         let (store, _) = await loadedStore()
         let lot = try #require(store.liveLot())
         _ = await store.placeBid(vehicleID: lot.id, amount: store.state(for: lot).minimumNextBid)
-        store.resetDemo()
+        await store.resetDemo()
         #expect(store.myBidsSections.isEmpty)
     }
 

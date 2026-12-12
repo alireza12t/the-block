@@ -35,7 +35,7 @@ extension NetworkProfile {
 extension View {
     func resetDemoConfirmation(isPresented: Binding<Bool>, store: AuctionStore) -> some View {
         confirmationDialog("Reset demo auctions?", isPresented: isPresented, titleVisibility: .visible) {
-            Button("Reset demo auctions", role: .destructive) { store.resetDemo() }
+            Button("Reset demo auctions", role: .destructive) { Task { await store.resetDemo() } }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Every auction restarts from now and your bids are cleared. This can't be undone.")
@@ -151,7 +151,7 @@ struct SettingsView: View {
             titleVisibility: .visible,
             presenting: pendingRival
         ) { rival in
-            Button("Restart", role: .destructive) { store.resetDemo(rivalEnabled: rival) }
+            Button("Restart", role: .destructive) { Task { await store.resetDemo(rivalEnabled: rival) } }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("Turning other bidders on or off restarts the demo auctions and clears your bids.")

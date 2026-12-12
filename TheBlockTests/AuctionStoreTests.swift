@@ -228,7 +228,7 @@ struct AuctionStoreTests {
 
         let bid = Task { await store.placeBid(vehicleID: lot.id, amount: minimum) }
         while await gate.waiting == 0 { await Task.yield() }
-        store.resetDemo()
+        await store.resetDemo()
         await gate.open()
 
         #expect(await bid.value == .failed(.auctionsRestarted))
@@ -402,7 +402,7 @@ struct AuctionStoreTests {
         world.clock.advance(by: 3_600)
         store.tick()
 
-        store.resetDemo()
+        await store.resetDemo()
 
         #expect(store.ledger.actions.isEmpty)
         #expect(store.ledger.anchor == world.clock.now)
@@ -429,7 +429,7 @@ struct AuctionStoreTests {
 
         // `rivalEnabled` has no setter of its own: the only way to switch it also clears the bids,
         // so the rival's earlier replies can't vanish from a history that is still on screen.
-        store.resetDemo(rivalEnabled: false)
+        await store.resetDemo(rivalEnabled: false)
 
         #expect(store.rivalEnabled == false)
         #expect(store.ledger.actions.isEmpty)
@@ -437,6 +437,30 @@ struct AuctionStoreTests {
         let after = store.state(for: lot)
         #expect(after.buyerHighestBid == nil)
         #expect(after.currentBid == seed.currentBid)
+    }
+
+    @Test func aResetThatCantBeSavedChangesNothingAndSaysSo() async throws {
+        struct DiskFull: Error {}
+        let world = StoreWorld()
+        let diskFull = Flag()
+        let file = world.ledgerStore
+        let store = world.makeStore(rival: true, ledgerWriter: { ledger in
+            if diskFull.isSet { throw DiskFull() }
+            try file.save(ledger)
+        })
+        await store.load()
+        let lot = try #require(store.liveLot(rivalAnswers: true))
+        _ = await store.placeBid(vehicleID: lot.id, amount: store.state(for: lot).minimumNextBid)
+        let before = store.ledger
+        diskFull.set()
+
+        await store.resetDemo(rivalEnabled: false)
+
+        #expect(store.notice == "Couldn't restart the demo auctions on this device, so nothing changed.")
+        #expect(store.rivalEnabled, "the rival can't change while the bids are still there")
+        #expect(store.ledger == before)
+        #expect(try world.savedLedger() == before)
+        #expect(store.state(for: lot).leader == .buyer)
     }
 
     @Test func launchWithNothingLiveReAnchorsWithANotice() async throws {
@@ -476,6 +500,8 @@ struct AuctionStoreTests {
 
         let second = world.makeStore(resetLedger: true)
         #expect(second.ledger.actions.isEmpty)
+        // The backend writes the fresh ledger when the first load hands it the lots.
+        await second.load()
         #expect(try world.savedLedger().actions.isEmpty)
     }
 
@@ -488,6 +514,7 @@ struct AuctionStoreTests {
         try Data("{ not a ledger".utf8).write(to: file)
 
         let store = world.makeStore()
+        await store.load()
 
         let names = try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path)
         let damaged = try #require(names.first { $0.hasPrefix("ledger-damaged-") && $0.hasSuffix(".json") })
@@ -513,7 +540,7 @@ struct AuctionStoreTests {
         #expect(store.notice?.contains("won't be saved") == true)
         let lot = try #require(store.liveLot())
         _ = await store.placeBid(vehicleID: lot.id, amount: store.state(for: lot).minimumNextBid)
-        store.resetDemo()
+        await store.resetDemo()
 
         #expect(try String(contentsOf: file, encoding: .utf8) == "{ not a ledger")
     }
@@ -530,7 +557,7 @@ struct AuctionStoreTests {
         let store = world.makeStore()
         await store.load()
         #expect(store.notice?.contains("won't be saved") == true)
-        store.resetDemo()
+        await store.resetDemo()
 
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
         #expect(try world.savedLedger() == ledger, "the unreadable file must not be replaced")
