@@ -14,6 +14,36 @@ extension View {
     }
 }
 
+extension View {
+    /// One bounce each time `value` changes. Still with Reduce Motion on.
+    func symbolBounce<V: Equatable>(value: V) -> some View {
+        modifier(SymbolBounce(value: value))
+    }
+
+    /// A slow pulse while `isActive`. Still with Reduce Motion on.
+    func symbolPulse(isActive: Bool = true) -> some View {
+        modifier(SymbolPulse(isActive: isActive))
+    }
+}
+
+private struct SymbolBounce<V: Equatable>: ViewModifier {
+    let value: V
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        if reduceMotion { content } else { content.symbolEffect(.bounce, value: value) }
+    }
+}
+
+private struct SymbolPulse: ViewModifier {
+    let isActive: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.symbolEffect(.pulse, isActive: isActive && !reduceMotion)
+    }
+}
+
 private struct GlassBar<S: Shape>: ViewModifier {
     let shape: S
 

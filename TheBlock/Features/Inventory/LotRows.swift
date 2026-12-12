@@ -25,6 +25,15 @@ enum RowLayout: Equatable {
         }
     }
 
+    /// Lets a UI test tell which row style is on screen.
+    var accessibilityID: String {
+        switch self {
+        case .comfortable: "lotRow.comfortable"
+        case .compact: "lotRow.compact"
+        case .stacked: "lotRow.stacked"
+        }
+    }
+
     var rowInsets: EdgeInsets {
         switch self {
         case .comfortable, .stacked: EdgeInsets(top: 12, leading: 16, bottom: 14, trailing: 16)
@@ -50,6 +59,7 @@ struct LotRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .modifier(LotRowAccessibility(content: content))
+        .accessibilityIdentifier(layout.accessibilityID)
     }
 }
 
