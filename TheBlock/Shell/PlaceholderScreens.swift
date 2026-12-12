@@ -41,14 +41,8 @@ struct DetailPlaceholder: View {
 
     var body: some View {
         if let vehicle {
-            VStack(spacing: 12) {
-                VehiclePhoto(url: vehicle.imageURLs.first, size: CGSize(width: 320, height: 240), accessibilityText: "Photo of the \(vehicle.make) \(vehicle.model)")
-                Text("\(vehicle.year.formatted(.number.grouping(.never))) \(vehicle.make) \(vehicle.model)")
-                    .font(.title2.bold())
-                Text(AuctionFormat.gradeText(vehicle.conditionGrade))
-                    .foregroundStyle(BlockColor.ink2)
-            }
-            .padding()
+            VehicleDetailView(vehicle: vehicle)
+                .id(vehicle.id)
         } else {
             ContentUnavailableView("Select a car", systemImage: "car.side")
         }
