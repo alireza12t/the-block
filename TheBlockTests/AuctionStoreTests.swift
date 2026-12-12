@@ -4,6 +4,25 @@ import Observation
 import Testing
 @testable import TheBlock
 
+/// Hands each bid to the backend, then runs `afterArrival` before the answer reaches the store,
+/// so a test can act in that gap.
+private struct ArrivalHookService: AuctionService {
+    let dependencies: AuctionStore.ServiceDependencies
+    let afterArrival: @Sendable () async -> Void
+
+    func loadInventory() async throws -> [Vehicle] { try VehicleLoader.loadBundled() }
+
+    func placeBid(vehicleID: String, amount: Int) async throws -> BidReceipt {
+        let result = await dependencies.ledger.receive(.bid(amount: amount), vehicleID: vehicleID, at: dependencies.clock.now)
+        await afterArrival()
+        return try result.get()
+    }
+
+    func buyNow(vehicleID: String) async throws -> BidReceipt {
+        throw AuctionServiceError.serverUnavailable
+    }
+}
+
 @MainActor
 struct AuctionStoreTests {
     // MARK: Loading
@@ -228,7 +247,7 @@ struct AuctionStoreTests {
 
         let bid = Task { await store.placeBid(vehicleID: lot.id, amount: minimum) }
         while await gate.waiting == 0 { await Task.yield() }
-        store.resetDemo()
+        await store.resetDemo()
         await gate.open()
 
         #expect(await bid.value == .failed(.auctionsRestarted))
@@ -298,11 +317,13 @@ struct AuctionStoreTests {
         #expect(store.loadState == .loaded)
         #expect(store.now >= launch.addingTimeInterval(3))
 
+        let ticking = try #require(store.tickTask)
         store.stop()
-        // A tick that was already asleep may still land once.
-        try await Task.sleep(for: .milliseconds(50))
+        #expect(store.tickTask == nil)
+        // The loop notices the cancel and returns. A tick that was already asleep may land once first.
+        await ticking.value
         let stopped = store.now
-        try await Task.sleep(for: .milliseconds(100))
+        await Task.yield()
         #expect(store.now == stopped)
     }
 
@@ -330,7 +351,83 @@ struct AuctionStoreTests {
         #expect(watchedChanged.isSet)
     }
 
+    @Test func theListFactsOnlyChangeWhenMembershipOrOrderCan() async throws {
+        let world = StoreWorld()
+        let store = world.makeStore()
+        await store.load()
+        // No reserve and no Buy now: a bid changes the price and the leader, nothing the list filters on.
+        let lot = try #require(store.vehicles.first { vehicle in
+            guard vehicle.reservePrice == nil, vehicle.buyNowPrice == nil else { return false }
+            if case .live = store.state(for: vehicle).phase { return true }
+            return false
+        })
+
+        let factsChanged = Flag()
+        let pricesChanged = Flag()
+        withObservationTracking { _ = store.listFacts } onChange: { factsChanged.set() }
+        withObservationTracking { _ = store.listPrices } onChange: { pricesChanged.set() }
+        // A step above the minimum, so the price moves even on a lot with no bids yet.
+        _ = await store.placeBid(vehicleID: lot.id, amount: store.state(for: lot).minimumNextBid + 100)
+        #expect(store.state(for: lot).leader == .buyer)
+        #expect(!factsChanged.isSet, "a bid that moves no lot between lists must not re-filter the list")
+        #expect(pricesChanged.isSet)
+
+        // The plan says 3 lots end within 10 minutes of the anchor.
+        world.clock.advance(by: 10 * 60)
+        store.tick()
+        #expect(factsChanged.isSet)
+    }
+
     // MARK: Events
+
+    @Test func aTickWhileTheAnswerIsOnItsWayCantAnnounceTheWrongEnding() async throws {
+        let world = StoreWorld()
+        let clock = world.clock
+        let opened = Recorded<AuctionStore>()
+        // The bid is accepted a second before the end. Before the store hears back, the lot ends and a tick runs.
+        let store = world.makeStore { dependencies in
+            ArrivalHookService(dependencies: dependencies) { @MainActor in
+                clock.advance(by: 2)
+                opened.values[0].tick()
+            }
+        }
+        opened.values.append(store)
+        await store.load()
+        let lot = try #require(store.liveLot())
+        let endsAt = try #require(store.windows[lot.id]).endsAt
+        clock.set(endsAt.addingTimeInterval(-1))
+        store.tick()
+        _ = store.drainEvents()
+        let amount = store.state(for: lot).minimumNextBid
+
+        guard case .placed = await store.placeBid(vehicleID: lot.id, amount: amount) else { Issue.record("expected placed"); return }
+
+        let ended = store.state(for: lot)
+        #expect(ended.buyerHighestBid == amount)
+        #expect(ended.outcome == .won || ended.outcome == .reserveNotMet)
+        let announced = store.drainEvents().filter { if case .phaseChanged(lot.id, _, _) = $0 { true } else { false } }
+        #expect(announced == [.phaseChanged(vehicleID: lot.id, from: .live, to: ended.phase)], "one ending, with the buyer's bid in it")
+    }
+
+    @Test func aResetLandingBeforeTheAnswerAnnouncesNothing() async throws {
+        let world = StoreWorld()
+        let clock = world.clock
+        // The bid is accepted, then the auctions restart a day later before the store hears back.
+        let store = world.makeStore { dependencies in
+            ArrivalHookService(dependencies: dependencies) {
+                clock.advance(by: 24 * 3_600)
+                _ = try? await (dependencies.ledger as? AuctionBackend)?.reset(rivalEnabled: false)
+            }
+        }
+        await store.load()
+        let lot = try #require(store.liveLot())
+
+        _ = await store.placeBid(vehicleID: lot.id, amount: store.state(for: lot).minimumNextBid)
+
+        #expect(store.ledger.actions.isEmpty)
+        #expect(!store.rivalEnabled)
+        #expect(store.drainEvents().isEmpty, "a restart moves every lot, and none of it is news")
+    }
 
     @Test func outbidIsReportedOnceAndNeverAtLaunch() async throws {
         let world = StoreWorld()
@@ -400,7 +497,7 @@ struct AuctionStoreTests {
         world.clock.advance(by: 3_600)
         store.tick()
 
-        store.resetDemo()
+        await store.resetDemo()
 
         #expect(store.ledger.actions.isEmpty)
         #expect(store.ledger.anchor == world.clock.now)
@@ -412,6 +509,77 @@ struct AuctionStoreTests {
         #expect(saved.anchor == world.clock.now)
         // Back to the measured mix: 30 live.
         #expect(store.vehicles.filter { store.state(for: $0).phase.kind == .live }.count == 30)
+    }
+
+    @Test func theRivalSettingOnlyChangesWithARestart() async throws {
+        let world = StoreWorld()
+        let store = world.makeStore(rival: true)
+        await store.load()
+        let lot = try #require(store.liveLot(rivalAnswers: true))
+        let seed = store.state(for: lot)
+        _ = await store.placeBid(vehicleID: lot.id, amount: seed.minimumNextBid)
+        world.clock.advance(by: 11)
+        store.tick()
+        #expect(store.state(for: lot).leader == .otherDealer)
+
+        // `rivalEnabled` has no setter of its own: the only way to switch it also clears the bids,
+        // so the rival's earlier replies can't vanish from a history that is still on screen.
+        await store.resetDemo(rivalEnabled: false)
+
+        #expect(store.rivalEnabled == false)
+        #expect(store.ledger.actions.isEmpty)
+        #expect(try world.savedLedger().actions.isEmpty)
+        let after = store.state(for: lot)
+        #expect(after.buyerHighestBid == nil)
+        #expect(after.currentBid == seed.currentBid)
+    }
+
+    @Test func aResetThatCantBeSavedChangesNothingAndSaysSo() async throws {
+        struct DiskFull: Error {}
+        let world = StoreWorld()
+        let diskFull = Flag()
+        let file = world.ledgerStore
+        let store = world.makeStore(rival: true, ledgerWriter: { ledger in
+            if diskFull.isSet { throw DiskFull() }
+            try file.save(ledger)
+        })
+        await store.load()
+        let lot = try #require(store.liveLot(rivalAnswers: true))
+        _ = await store.placeBid(vehicleID: lot.id, amount: store.state(for: lot).minimumNextBid)
+        let before = store.ledger
+        diskFull.set()
+
+        let restarted = await store.resetDemo(rivalEnabled: false)
+
+        #expect(!restarted)
+        #expect(store.notice == "Couldn't restart the demo auctions on this device, so nothing changed.")
+        #expect(store.rivalEnabled, "the rival can't change while the bids are still there")
+        #expect(store.ledger == before)
+        #expect(try world.savedLedger() == before)
+        #expect(store.state(for: lot).leader == .buyer)
+    }
+
+    @Test func aLaunchSettingDoesNotReplaySavedBidsUnderTheOtherRival() async throws {
+        let world = StoreWorld()
+        let first = world.makeStore(rival: true)
+        await first.load()
+        let lot = try #require(first.liveLot(rivalAnswers: true))
+        _ = await first.placeBid(vehicleID: lot.id, amount: first.state(for: lot).minimumNextBid)
+
+        // Like `-rival off` without `-resetLedger`: the saved bids keep the setting they were made under.
+        let second = world.makeStore(rival: false)
+        await second.load()
+        #expect(second.rivalEnabled)
+        #expect(second.ledger == first.ledger)
+
+        // With no bids saved, the launch setting applies.
+        let fresh = StoreWorld()
+        let empty = fresh.makeStore(rival: true)
+        await empty.load()
+        let relaunched = fresh.makeStore(rival: false)
+        await relaunched.load()
+        #expect(!relaunched.rivalEnabled)
+        #expect(try fresh.savedLedger().rivalEnabled == false)
     }
 
     @Test func launchWithNothingLiveReAnchorsWithANotice() async throws {
@@ -451,6 +619,8 @@ struct AuctionStoreTests {
 
         let second = world.makeStore(resetLedger: true)
         #expect(second.ledger.actions.isEmpty)
+        // The backend writes the fresh ledger when the first load hands it the lots.
+        await second.load()
         #expect(try world.savedLedger().actions.isEmpty)
     }
 
@@ -463,6 +633,7 @@ struct AuctionStoreTests {
         try Data("{ not a ledger".utf8).write(to: file)
 
         let store = world.makeStore()
+        await store.load()
 
         let names = try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path)
         let damaged = try #require(names.first { $0.hasPrefix("ledger-damaged-") && $0.hasSuffix(".json") })
@@ -488,7 +659,7 @@ struct AuctionStoreTests {
         #expect(store.notice?.contains("won't be saved") == true)
         let lot = try #require(store.liveLot())
         _ = await store.placeBid(vehicleID: lot.id, amount: store.state(for: lot).minimumNextBid)
-        store.resetDemo()
+        await store.resetDemo()
 
         #expect(try String(contentsOf: file, encoding: .utf8) == "{ not a ledger")
     }
@@ -505,7 +676,7 @@ struct AuctionStoreTests {
         let store = world.makeStore()
         await store.load()
         #expect(store.notice?.contains("won't be saved") == true)
-        store.resetDemo()
+        await store.resetDemo()
 
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
         #expect(try world.savedLedger() == ledger, "the unreadable file must not be replaced")

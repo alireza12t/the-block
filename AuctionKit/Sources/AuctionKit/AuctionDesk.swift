@@ -1,6 +1,6 @@
 import Foundation
 
-/// The rules for a request that has just arrived, as a pure function so the store and the tests
+/// The rules for a request that has just arrived, as a pure function so the backend and the tests
 /// judge requests the same way.
 public enum AuctionDesk {
     /// Derives the lot at `now`, checks the request, and on success appends the action to `ledger`

@@ -22,6 +22,26 @@ struct LedgerStoreTests {
         #expect(loaded == ledger)
     }
 
+    @Test func aSavedLedgerWithBidsKeepsItsRivalSetting() throws {
+        let store = makeStore()
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        let saved = BuyerLedger(anchor: at, actions: [.bid(vehicleID: "a", amount: 10_100, at: at)], rivalEnabled: true)
+        try store.save(saved)
+        let opening = store.open(now: at, startEmpty: false, rivalEnabled: false)
+        #expect(opening.ledger == saved, "bids are never replayed under the other setting")
+        #expect(!opening.needsSave)
+    }
+
+    @Test func anEmptySavedLedgerTakesThePreferredRivalSetting() throws {
+        let store = makeStore()
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        try store.save(BuyerLedger(anchor: at, rivalEnabled: true))
+        let opening = store.open(now: at, startEmpty: false, rivalEnabled: false)
+        #expect(opening.ledger == BuyerLedger(anchor: at, rivalEnabled: false))
+        #expect(opening.needsSave)
+        #expect(store.open(now: at, startEmpty: true, rivalEnabled: false).ledger.rivalEnabled == false)
+    }
+
     @Test func damagedFileIsRenamedNotDeleted() throws {
         let store = makeStore()
         try store.save(BuyerLedger(anchor: .now))
