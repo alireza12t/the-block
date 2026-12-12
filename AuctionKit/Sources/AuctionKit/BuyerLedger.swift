@@ -1,0 +1,21 @@
+import Foundation
+
+/// Everything the app saves: the time anchor and the buyer's actions, in the order they were accepted.
+/// Pure data. Reading and writing the file is the store's job.
+public struct BuyerLedger: Codable, Sendable, Hashable {
+    public var anchor: Date
+    public private(set) var actions: [BuyerAction]
+
+    public init(anchor: Date, actions: [BuyerAction] = []) {
+        self.anchor = anchor
+        self.actions = actions
+    }
+
+    public mutating func append(_ action: BuyerAction) {
+        actions.append(action)
+    }
+
+    public func actions(for vehicleID: String) -> [BuyerAction] {
+        actions.filter { $0.vehicleID == vehicleID }
+    }
+}
