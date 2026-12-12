@@ -66,12 +66,8 @@ final class AuctionStore {
     private(set) var events: [AuctionEvent] = []
 
     var networkProfile: NetworkProfile
-    var rivalEnabled: Bool {
-        didSet {
-            guard rivalEnabled != oldValue else { return }
-            refreshStates(emitEvents: false)
-        }
-    }
+    /// Whether simulated dealers answer the buyer's bids. Changes only through `resetDemo(rivalEnabled:)`.
+    private(set) var rivalEnabled: Bool
 
     // MARK: Plumbing
 
@@ -316,10 +312,13 @@ final class AuctionStore {
     }
 
     /// Starts over: a new anchor now and an empty ledger. No notice and no events.
-    func resetDemo() {
+    /// Rival replies aren't saved, they're replayed, so the rival setting can only change together
+    /// with an empty ledger. Changing it with bids on the books would rewrite their history.
+    func resetDemo(rivalEnabled: Bool? = nil) {
         let resetAt = clock.now
         epoch += 1
         ledger = BuyerLedger(anchor: resetAt)
+        if let rivalEnabled { self.rivalEnabled = rivalEnabled }
         save()
         windows = schedule.windows(anchor: ledger.anchor)
         now = resetAt

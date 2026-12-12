@@ -414,6 +414,29 @@ struct AuctionStoreTests {
         #expect(store.vehicles.filter { store.state(for: $0).phase.kind == .live }.count == 30)
     }
 
+    @Test func theRivalSettingOnlyChangesWithARestart() async throws {
+        let world = StoreWorld()
+        let store = world.makeStore(rival: true)
+        await store.load()
+        let lot = try #require(store.liveLot(rivalAnswers: true))
+        let seed = store.state(for: lot)
+        _ = await store.placeBid(vehicleID: lot.id, amount: seed.minimumNextBid)
+        world.clock.advance(by: 11)
+        store.tick()
+        #expect(store.state(for: lot).leader == .otherDealer)
+
+        // `rivalEnabled` has no setter of its own: the only way to switch it also clears the bids,
+        // so the rival's earlier replies can't vanish from a history that is still on screen.
+        store.resetDemo(rivalEnabled: false)
+
+        #expect(store.rivalEnabled == false)
+        #expect(store.ledger.actions.isEmpty)
+        #expect(try world.savedLedger().actions.isEmpty)
+        let after = store.state(for: lot)
+        #expect(after.buyerHighestBid == nil)
+        #expect(after.currentBid == seed.currentBid)
+    }
+
     @Test func launchWithNothingLiveReAnchorsWithANotice() async throws {
         let world = StoreWorld()
         let old = world.clock.now.addingTimeInterval(-30 * 24 * 3_600)

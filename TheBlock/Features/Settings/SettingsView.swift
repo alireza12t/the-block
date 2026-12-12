@@ -55,6 +55,8 @@ struct SettingsView: View {
     @AppStorage(BrowsingView.storageKey) private var browsingView = BrowsingView.comfortable
     @AppStorage(WelcomeSetting.storageKey) private var hasSeenWelcome = false
     @State private var confirmingReset = false
+    /// The rival setting the buyer just picked, waiting for them to confirm the restart.
+    @State private var pendingRival: Bool?
 
     var body: some View {
         #if os(iOS)
@@ -109,7 +111,8 @@ struct SettingsView: View {
             }
 
             Section {
-                Toggle("Other bidders", isOn: $store.rivalEnabled)
+                // The toggle only asks. The store changes when the buyer confirms the restart.
+                Toggle("Other bidders", isOn: Binding(get: { store.rivalEnabled }, set: { pendingRival = $0 }))
                     .accessibilityIdentifier("settings.rival")
             } footer: {
                 Text("When on, simulated dealers answer some of your bids, so you can be outbid. Turn it off to bid with nobody answering.")
@@ -142,6 +145,17 @@ struct SettingsView: View {
             UserDefaults.standard.set(on, forKey: SettingsKey.rivalEnabled)
         }
         .resetDemoConfirmation(isPresented: $confirmingReset, store: store)
+        .confirmationDialog(
+            "Restart demo auctions?",
+            isPresented: Binding(get: { pendingRival != nil }, set: { if !$0 { pendingRival = nil } }),
+            titleVisibility: .visible,
+            presenting: pendingRival
+        ) { rival in
+            Button("Restart", role: .destructive) { store.resetDemo(rivalEnabled: rival) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Turning other bidders on or off restarts the demo auctions and clears your bids.")
+        }
     }
 
     static var version: String {
