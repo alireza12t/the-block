@@ -1,0 +1,117 @@
+import AuctionKit
+import Foundation
+import Observation
+
+/// Owns one lot's bid and Buy now attempt, so it outlives the sheet: the request, the amount the
+/// buyer picked, the inline failure, and the banner left on the detail screen. The detail screen
+/// holds it, and the sheets are views over it.
+///
+/// Whether a request is on its way comes from `store.inFlight`, which also survives the sheet.
+@MainActor @Observable
+final class BidFlow {
+    /// What the open sheet shows after a request that came back without placing anything.
+    struct Failure: Equatable, Identifiable {
+        let id = UUID()
+        let message: String
+        let request: BidRequest
+        /// Show "Try again" for the same request.
+        let canRetry: Bool
+    }
+
+    /// The amount the buyer chose, or nil for "the minimum". Always run it through `BidAmounts.clamp`.
+    private(set) var selectedAmount: Int?
+    private(set) var failure: Failure?
+    private(set) var banner: BidResultBanner?
+    /// True from the moment a request is sent until the sheet has been told the outcome.
+    private(set) var isSubmitting = false
+    @ObservationIgnored private var isSheetOpen = false
+    /// How long "Placing bid…" stays on screen at least, so a fast reply doesn't flash the spinner for a few frames.
+    @ObservationIgnored private let minimumSendingTime: Duration
+
+    init(minimumSendingTime: Duration = .milliseconds(600)) {
+        self.minimumSendingTime = minimumSendingTime
+    }
+
+    // MARK: Sheet lifecycle
+
+    func sheetAppeared() {
+        isSheetOpen = true
+        guard !isSubmitting else { return }
+        selectedAmount = nil
+        failure = nil
+    }
+
+    func sheetDisappeared() {
+        isSheetOpen = false
+    }
+
+    // MARK: The amount
+
+    func select(_ amount: Int) {
+        selectedAmount = amount
+        failure = nil
+    }
+
+    // MARK: The banner
+
+    func dismissBanner() {
+        banner = nil
+    }
+
+    /// Drops "You're winning" once the lot says otherwise.
+    func reconcile(with state: LotState) {
+        if let banner, banner.isStale(for: state) { self.banner = nil }
+    }
+
+    // MARK: Sending
+
+    /// Sends the request and settles what the screens show. Returns true when the sheet should close.
+    /// Never throws, and keeps going if the caller is cancelled (the store's request does too).
+    func submit(_ request: BidRequest, vehicleID: String, store: AuctionStore) async -> Bool {
+        guard !isSubmitting else { return false }
+        // "Try again" must send what failed. If the lot moved and the amount changed, ask first.
+        if let failure, failure.canRetry, failure.request != request, case .bid(let amount) = request {
+            self.failure = Failure(message: BidCopy.amountChanged(to: amount), request: request, canRetry: false)
+            return false
+        }
+        isSubmitting = true
+        failure = nil
+        defer { isSubmitting = false }
+
+        let started = ContinuousClock.now
+        let outcome: BidOutcome
+        switch request {
+        case .bid(let amount): outcome = await store.placeBid(vehicleID: vehicleID, amount: amount)
+        case .buyNow: outcome = await store.buyNow(vehicleID: vehicleID)
+        }
+        let elapsed = ContinuousClock.now - started
+        if elapsed < minimumSendingTime { try? await Task.sleep(for: minimumSendingTime - elapsed) }
+
+        switch outcome {
+        case .placed(let receipt):
+            selectedAmount = nil
+            banner = BidCopy.successBanner(for: receipt, request: request)
+            return true
+        case .failed(let error):
+            let plan = BidFailurePlan.make(for: error, request: request, lot: store.state(forVehicleID: vehicleID))
+            switch plan.action {
+            case .tryAgain:
+                failure = Failure(message: plan.message, request: request, canRetry: true)
+            case .stay:
+                // Back to the new minimum.
+                selectedAmount = nil
+                failure = Failure(message: plan.message, request: request, canRetry: false)
+            case .close:
+                banner = BidCopy.problemBanner(plan.message)
+                return true
+            }
+            // Nobody is looking at the sheet any more, so put it where they will see it.
+            if !isSheetOpen {
+                banner = BidCopy.problemBanner(plan.message)
+                failure = nil
+                return true
+            }
+            return false
+        }
+    }
+}
