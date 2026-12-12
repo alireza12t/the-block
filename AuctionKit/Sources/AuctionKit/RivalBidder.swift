@@ -35,20 +35,22 @@ public struct RivalBidder: RivalBidding {
         draw(vehicle, "rival") % 2 == 0
     }
 
-    /// The highest the rival will go. Buy now lots: $100 under buy now, so the rival never ends the
-    /// lot. Reserve lots: the reserve plus 5 to 10%. Lots with neither: the seed bid plus 10 to 20%.
+    /// The highest the rival will go: the reserve plus 5 to 10%, or with no reserve the seed bid plus
+    /// 10 to 20%. On buy now lots it also stays at least $100 under buy now, so the rival never ends
+    /// the lot. Buy now alone isn't the ceiling, or the rival would grind up to it on every lot.
     static func ceiling(for vehicle: Vehicle) -> Int {
-        if let buyNow = vehicle.buyNowPrice {
-            return buyNow - BidRules.increment
-        }
         let roll = draw(vehicle, "ceiling")
+        let ceiling: Int
         if let reserve = vehicle.reservePrice {
             let percent = 5 + Int(roll % 6)
-            return roundedDown(reserve * (100 + percent) / 100)
+            ceiling = roundedDown(reserve * (100 + percent) / 100)
+        } else {
+            let seed = vehicle.currentBid ?? vehicle.startingBid
+            let percent = 10 + Int(roll % 11)
+            ceiling = roundedDown(seed * (100 + percent) / 100)
         }
-        let seed = vehicle.currentBid ?? vehicle.startingBid
-        let percent = 10 + Int(roll % 11)
-        return roundedDown(seed * (100 + percent) / 100)
+        guard let buyNow = vehicle.buyNowPrice else { return ceiling }
+        return min(ceiling, buyNow - BidRules.increment)
     }
 
     /// Mixed with the bid amount, so each bid on a lot gets its own delay.
