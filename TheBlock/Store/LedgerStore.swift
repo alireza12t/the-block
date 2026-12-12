@@ -7,8 +7,11 @@ struct LedgerStore: Sendable {
         /// No file yet (first launch).
         case missing
         case ledger(BuyerLedger)
-        /// The file couldn't be read. It was renamed to `damagedFile` (nil if even that failed).
+        /// The file was read but isn't a ledger. It was renamed to `movedTo` (nil if even that failed,
+        /// in which case it is still in place).
         case damaged(movedTo: URL?)
+        /// The file couldn't be read at all (permissions, disk). It is left exactly where it is.
+        case unreadable
     }
 
     let fileURL: URL
@@ -17,22 +20,31 @@ struct LedgerStore: Sendable {
         self.fileURL = fileURL
     }
 
-    static var defaultFileURL: URL {
+    /// A frozen clock (`-fixedNow`) gets its own file, so screenshots and UI tests never touch the real ledger.
+    static func defaultFileURL(fixedClock: Bool = false) -> URL {
         let base = (try? FileManager.default.url(
             for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
         )) ?? FileManager.default.temporaryDirectory
-        return base.appendingPathComponent("TheBlock", isDirectory: true).appendingPathComponent("ledger.json")
+        return base.appendingPathComponent("TheBlock", isDirectory: true).appendingPathComponent(fixedClock ? "ledger-fixedNow.json" : "ledger.json")
     }
 
-    /// Reads the file. A file that can't be decoded is moved aside, never deleted, so a bug
-    /// can't silently destroy someone's bids. `now` only names the moved file.
+    /// Reads the file. A file that was read but isn't a ledger is moved aside, never deleted, so a bug
+    /// can't silently destroy someone's bids. A file that can't be read at all is left alone.
+    /// `now` only names the moved file.
     func load(now: Date) -> Loaded {
         guard FileManager.default.fileExists(atPath: fileURL.path) else { return .missing }
+        let data: Data
         do {
-            let data = try Data(contentsOf: fileURL)
-            return .ledger(try BuyerLedger.jsonDecoder.decode(BuyerLedger.self, from: data))
+            data = try Data(contentsOf: fileURL)
         } catch {
+            return .unreadable
+        }
+        do {
+            return .ledger(try BuyerLedger.jsonDecoder.decode(BuyerLedger.self, from: data))
+        } catch is DecodingError {
             return .damaged(movedTo: moveAside(now: now))
+        } catch {
+            return .unreadable
         }
     }
 

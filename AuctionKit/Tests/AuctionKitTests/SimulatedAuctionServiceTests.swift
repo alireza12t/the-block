@@ -213,7 +213,10 @@ struct SimulatedAuctionServiceTests {
         let vehicle = Fixture.vehicle(buyNow: 20_000)
         let clock = ManualClock(now: Fixture.window.endsAt.addingTimeInterval(-0.1))
         let ledger = InMemoryLedger(vehicles: [vehicle])
-        let service = SimulatedAuctionService(inventory: { [] }, ledger: ledger, clock: clock, profile: { .realistic })
+        let service = SimulatedAuctionService(
+            inventory: { [] }, ledger: ledger, clock: clock, profile: { .realistic },
+            random: SeededRandomNumberGenerator(seed: 1)
+        )
         await #expect(throws: AuctionServiceError.buyNowRejected(.ended)) {
             try await service.buyNow(vehicleID: vehicle.id)
         }
@@ -245,6 +248,18 @@ struct SimulatedAuctionServiceTests {
         #expect(minimum.contains("10,200"))
         #expect(AuctionServiceError.timedOut.message(for: .bid(amount: 1)) == "Couldn't reach the auction. Your bid wasn't placed.")
         #expect(AuctionServiceError.offline.message(for: .buyNow) == "You're offline. Your purchase wasn't placed.")
+    }
+
+    @Test func buyNowMessagesNeverTalkAboutBids() {
+        let errors: [AuctionServiceError] = [
+            .offline, .timedOut, .serverUnavailable, .unknownVehicle, .requestInProgress, .auctionsRestarted, .couldNotSave,
+            .buyNowRejected(.notOpenYet), .buyNowRejected(.ended), .buyNowRejected(.alreadyBought),
+            .buyNowRejected(.noBuyNowPrice), .buyNowRejected(.bidReachedBuyNow),
+        ]
+        for error in errors {
+            #expect(!error.message(for: .buyNow).lowercased().contains("bid"), "\(error)")
+        }
+        #expect(!AuctionServiceError.timedOut.errorDescription!.lowercased().contains("bid"))
     }
 }
 

@@ -77,7 +77,14 @@ final class AuctionStore {
     @ObservationIgnored private var service: (any AuctionService)!
     @ObservationIgnored private var schedule = AuctionSchedule(vehicles: [])
     @ObservationIgnored private var vehiclesByID: [String: Vehicle] = [:]
-    @ObservationIgnored private var lotStates: [String: LotState] = [:]
+    /// One small observable box per lot, so a change to one lot only redraws views that read that lot.
+    @ObservationIgnored private var lotBoxes: [String: LotBox] = [:]
+    /// Bumped by `resetDemo()` and by a re-anchor. A request sent before the bump is refused on arrival.
+    @ObservationIgnored private var epoch = 0
+    @ObservationIgnored private var inFlightEpochs: [String: Int] = [:]
+    /// False when the saved file couldn't be read and couldn't be moved aside: we then leave it alone.
+    @ObservationIgnored private var savingEnabled = true
+    @ObservationIgnored private let writeLedger: @Sendable (BuyerLedger) throws -> Void
     @ObservationIgnored private var checkedAnchorAtLaunch = false
     @ObservationIgnored private var tickTask: Task<Void, Never>?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
@@ -85,12 +92,9 @@ final class AuctionStore {
     @ObservationIgnored private(set) var reconnectRefresh: Task<Void, Never>?
     @ObservationIgnored private let log = Logger(subsystem: "com.alireza12t.theblock", category: "AuctionStore")
 
-    // `lotStates` is deliberately not observed itself. `stateVersion` is bumped only when some lot
-    // changed, and `state(for:)` reads it, so views refresh on a change and not on every tick.
-    private var stateVersion = 0
-
     /// - Parameters:
     ///   - inventory: where the vehicles come from. Also the offline fallback (see `load()`).
+    ///   - ledgerWriter: how an accepted action is written to disk. Tests inject one that fails.
     ///   - serviceFactory: builds the service. The default is a `SimulatedAuctionService` using `networkProfile`.
     init(
         clock: any AuctionClock,
@@ -100,12 +104,14 @@ final class AuctionStore {
         rivalEnabled: Bool = true,
         resetLedger: Bool = false,
         inventory: @escaping @Sendable () async throws -> [Vehicle] = { try VehicleLoader.loadBundled() },
+        ledgerWriter: (@Sendable (BuyerLedger) throws -> Void)? = nil,
         serviceFactory: ((ServiceDependencies) -> any AuctionService)? = nil
     ) {
         self.clock = clock
         self.ledgerStore = ledgerStore
         self.network = network
         self.inventory = inventory
+        writeLedger = ledgerWriter ?? { try ledgerStore.save($0) }
         self.networkProfile = networkProfile
         self.rivalEnabled = rivalEnabled
         isOnline = network.isOnline
@@ -121,10 +127,20 @@ final class AuctionStore {
         case .missing:
             ledger = BuyerLedger(anchor: launchTime)
             needsSave = true
-        case .damaged:
+        case .damaged(let movedTo):
             ledger = BuyerLedger(anchor: launchTime)
-            startupNotice = "Your saved bids couldn't be read, so they were cleared."
-            needsSave = true
+            if movedTo != nil {
+                startupNotice = "Your saved bids couldn't be read, so they were cleared."
+                needsSave = true
+            } else {
+                // The damaged file is still in place. Don't write over it.
+                savingEnabled = false
+                startupNotice = "Your saved bids couldn't be read. Bids from this session won't be saved."
+            }
+        case .unreadable:
+            ledger = BuyerLedger(anchor: launchTime)
+            savingEnabled = false
+            startupNotice = "Your saved bids couldn't be opened. Bids from this session won't be saved."
         }
         notice = startupNotice
         if needsSave { save() }
@@ -171,18 +187,23 @@ final class AuctionStore {
         loadTask?.cancel()
         tickTask = nil
         loadTask = nil
+        network.stop()
     }
 
     // MARK: Reading
 
-    /// The lot as of the last tick (and as of any accepted request).
+    /// The lot as of the last tick (and as of any accepted request). Reading it only watches this one
+    /// lot, so a change to another lot doesn't redraw the caller.
     func state(for vehicle: Vehicle) -> LotState {
-        state(forVehicleID: vehicle.id) ?? derive(vehicle, at: now)
+        lotBoxes[vehicle.id]?.state ?? derive(vehicle, at: now)
     }
 
     func state(forVehicleID id: String) -> LotState? {
-        _ = stateVersion
-        return lotStates[id]
+        guard let box = lotBoxes[id] else {
+            _ = vehicles // not loaded yet: be told when the list arrives
+            return nil
+        }
+        return box.state
     }
 
     func vehicle(withID id: String) -> Vehicle? {
@@ -190,6 +211,8 @@ final class AuctionStore {
         return vehiclesByID[id]
     }
 
+    /// Takes every pending event. Call it from one root consumer only (for example the app shell):
+    /// a second caller would take events the first one never sees.
     func drainEvents() -> [AuctionEvent] {
         let drained = events
         if !drained.isEmpty { events = [] }
@@ -264,7 +287,11 @@ final class AuctionStore {
     private func submit(_ request: BidRequest, vehicleID: String) async -> BidOutcome {
         guard inFlight[vehicleID] == nil else { return .failed(.requestInProgress) }
         inFlight[vehicleID] = request
-        defer { inFlight[vehicleID] = nil }
+        inFlightEpochs[vehicleID] = epoch
+        defer {
+            inFlight[vehicleID] = nil
+            inFlightEpochs[vehicleID] = nil
+        }
 
         let service = service!
         let sent = Task<BidOutcome, Never> {
@@ -285,6 +312,7 @@ final class AuctionStore {
     /// Starts over: a new anchor now and an empty ledger. No notice and no events.
     func resetDemo() {
         let resetAt = clock.now
+        epoch += 1
         ledger = BuyerLedger(anchor: resetAt)
         save()
         windows = schedule.windows(anchor: ledger.anchor)
@@ -307,20 +335,33 @@ final class AuctionStore {
     // MARK: Inside
 
     /// A request has arrived at the "server": judge it and save it in one step, on the main actor.
+    /// The time used is the later of the arrival and the store's own `now`, so a tick that ran
+    /// just before can't make the saved action look older than what the screens already show.
     private func receive(_ request: BidRequest, vehicleID: String, at arrival: Date) -> Result<BidReceipt, AuctionServiceError> {
+        if let sentIn = inFlightEpochs[vehicleID], sentIn != epoch {
+            return .failure(.auctionsRestarted)
+        }
         guard let vehicle = vehiclesByID[vehicleID], let window = windows[vehicleID] else {
             return .failure(.unknownVehicle)
         }
+        let judgedAt = max(arrival, now)
         var updated = ledger
         let result = AuctionDesk.receive(
-            request, vehicle: vehicle, window: window, ledger: &updated, rival: RivalBidder(isEnabled: rivalEnabled), now: arrival
+            request, vehicle: vehicle, window: window, ledger: &updated, rival: RivalBidder(isEnabled: rivalEnabled), now: judgedAt
         )
-        if case .success = result {
-            ledger = updated
-            save()
-            if arrival > now { now = arrival }
-            refreshStates(emitEvents: true)
+        guard case .success = result else { return result }
+        // Write first. If the disk says no, the action isn't accepted.
+        if savingEnabled {
+            do {
+                try writeLedger(updated)
+            } catch {
+                log.error("Couldn't save the ledger: \(error.localizedDescription)")
+                return .failure(.couldNotSave)
+            }
         }
+        ledger = updated
+        if judgedAt > now { now = judgedAt }
+        refreshStates(emitEvents: true)
         return result
     }
 
@@ -336,6 +377,7 @@ final class AuctionStore {
             checkedAnchorAtLaunch = true
             if let newAnchor = schedule.newAnchor(replacing: ledger.anchor, now: time) {
                 let hadBids = !ledger.actions.isEmpty
+                epoch += 1
                 ledger = BuyerLedger(anchor: newAnchor)
                 save()
                 notice = hadBids ? "Auctions restarted. Your earlier bids were cleared." : "Auctions restarted."
@@ -361,26 +403,26 @@ final class AuctionStore {
         )
     }
 
-    /// Recomputes every lot at `now`, publishes only the lots that changed, and (when asked) turns
-    /// the changes into events. The first look at a lot never produces an event.
+    /// Recomputes every lot at `now`, updates only the lots that changed, and (when asked) turns the
+    /// changes into events. The first look at a lot never produces an event.
     private func refreshStates(emitEvents: Bool) {
-        var next: [String: LotState] = [:]
-        next.reserveCapacity(vehicles.count)
+        var boxes: [String: LotBox] = [:]
+        boxes.reserveCapacity(vehicles.count)
+        var added: [AuctionEvent] = []
         for vehicle in vehicles {
-            next[vehicle.id] = derive(vehicle, at: now)
-        }
-        guard next != lotStates else { return }
-        if emitEvents {
-            var added: [AuctionEvent] = []
-            for vehicle in vehicles {
-                if let old = lotStates[vehicle.id], let new = next[vehicle.id] {
-                    added += AuctionEvent.changes(from: old, to: new)
+            let new = derive(vehicle, at: now)
+            if let box = lotBoxes[vehicle.id] {
+                if box.state != new {
+                    if emitEvents { added += AuctionEvent.changes(from: box.state, to: new) }
+                    box.state = new
                 }
+                boxes[vehicle.id] = box
+            } else {
+                boxes[vehicle.id] = LotBox(new)
             }
-            if !added.isEmpty { events = Array((events + added).suffix(200)) }
         }
-        lotStates = next
-        stateVersion += 1
+        lotBoxes = boxes
+        if !added.isEmpty { events = Array((events + added).suffix(200)) }
     }
 
     private func connectionChanged(online: Bool) {
@@ -390,12 +432,24 @@ final class AuctionStore {
         reconnectRefresh = Task { [weak self] in await self?.refresh() }
     }
 
+    /// For the saves nobody is waiting on (first launch, reset, re-anchor). A failure is logged.
     private func save() {
+        guard savingEnabled else { return }
         do {
-            try ledgerStore.save(ledger)
+            try writeLedger(ledger)
         } catch {
             log.error("Couldn't save the ledger: \(error.localizedDescription)")
         }
+    }
+}
+
+/// The current state of one lot. Its own object so Observation tracks lots one by one.
+@MainActor @Observable
+private final class LotBox {
+    var state: LotState
+
+    init(_ state: LotState) {
+        self.state = state
     }
 }
 
@@ -417,7 +471,7 @@ extension AuctionStore {
     static func live(_ configuration: LaunchConfiguration = .current) -> AuctionStore {
         AuctionStore(
             clock: configuration.fixedNow.map { FixedClock($0) } ?? SystemClock(),
-            ledgerStore: LedgerStore(fileURL: LedgerStore.defaultFileURL),
+            ledgerStore: LedgerStore(fileURL: LedgerStore.defaultFileURL(fixedClock: configuration.fixedNow != nil)),
             network: NetworkMonitor(),
             networkProfile: configuration.networkProfile ?? .realistic,
             rivalEnabled: configuration.rivalEnabled ?? true,
