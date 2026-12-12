@@ -46,7 +46,7 @@ struct OutbidBanner: View {
                 Text(alert.message)
                     .font(.subheadline.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
-                Button("View", action: view)
+                Button(action: view) { Text("View").foregroundStyle(BlockColor.warnFill) }
                     .buttonStyle(.borderedProminent)
                     .tint(BlockColor.warnInk)
                     .controlSize(.regular)
