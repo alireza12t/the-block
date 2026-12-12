@@ -87,7 +87,8 @@ final class AuctionStore {
     @ObservationIgnored private var savingEnabled = true
     @ObservationIgnored private let writeLedger: @Sendable (BuyerLedger) throws -> Void
     @ObservationIgnored private var checkedAnchorAtLaunch = false
-    @ObservationIgnored private var tickTask: Task<Void, Never>?
+    /// The once-a-second loop. Visible so tests can wait for it to finish after `stop()`.
+    @ObservationIgnored private(set) var tickTask: Task<Void, Never>?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     /// The refresh started when the connection came back, so tests can wait for it.
     @ObservationIgnored private(set) var reconnectRefresh: Task<Void, Never>?

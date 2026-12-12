@@ -56,7 +56,7 @@ struct VehicleDetailView: View {
         .navigationTitle(DetailCopy.name(of: vehicle))
         #endif
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let model = BidBarModel.make(state: state, isOnline: store.isOnline, requestInFlight: store.inFlight[vehicle.id] != nil || bidFlow.isSubmitting, resultBannerShowing: bidFlow.banner != nil) {
+            if let model = BidBarModel.make(state: state, isOnline: store.isOnline, requestInFlight: bidFlow.isSending(vehicleID: vehicle.id, store: store), resultBannerShowing: bidFlow.banner != nil) {
                 DetailBidBar(
                     model: model,
                     onBid: { presentedSheet = .bid },

@@ -18,7 +18,7 @@ struct BidSheet: View {
         let limits = state.flatMap(BidAmounts.limits(for:))
         let amount = limits.map { BidAmounts.clamp(flow.selectedAmount ?? $0.minimum, to: $0) }
         let sending = store.inFlight[vehicle.id]
-        let isSending = sending != nil || flow.isSubmitting || flow.heldState != nil
+        let isSending = flow.sheetIsBusy(vehicleID: vehicle.id, store: store)
         // While a request is out the lot may already have changed under the sheet. Say nothing until it lands.
         let reason = isSending ? nil : state.flatMap { BidCopy.bidUnavailableReason(state: $0, isOnline: store.isOnline) }
 

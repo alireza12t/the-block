@@ -298,11 +298,13 @@ struct AuctionStoreTests {
         #expect(store.loadState == .loaded)
         #expect(store.now >= launch.addingTimeInterval(3))
 
+        let ticking = try #require(store.tickTask)
         store.stop()
-        // A tick that was already asleep may still land once.
-        try await Task.sleep(for: .milliseconds(50))
+        #expect(store.tickTask == nil)
+        // The loop notices the cancel and returns. A tick that was already asleep may land once first.
+        await ticking.value
         let stopped = store.now
-        try await Task.sleep(for: .milliseconds(100))
+        await Task.yield()
         #expect(store.now == stopped)
     }
 

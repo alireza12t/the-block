@@ -31,11 +31,17 @@ final class BidFlow {
     @ObservationIgnored private var isSheetOpen = false
     /// How long "Placing bid…" stays on screen at least, so a fast reply doesn't flash the spinner for a few frames.
     @ObservationIgnored private let minimumSendingTime: Duration
+    /// How the hold waits. Real time in the app; tests pass their own so they don't race the clock.
+    @ObservationIgnored private let pause: @MainActor (Duration) async -> Void
 
     nonisolated static let defaultSendingTime: Duration = .milliseconds(600)
 
-    init(minimumSendingTime: Duration = BidFlow.defaultSendingTime) {
+    init(
+        minimumSendingTime: Duration = BidFlow.defaultSendingTime,
+        pause: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
+    ) {
         self.minimumSendingTime = minimumSendingTime
+        self.pause = pause
     }
 
     // MARK: Sheet lifecycle
@@ -72,6 +78,19 @@ final class BidFlow {
 
     // MARK: Sending
 
+    /// True while a request for this lot is on its way, whether this flow sent it or it is still
+    /// out after the sheet that sent it went away (`store.inFlight`).
+    func isSending(vehicleID: String, store: AuctionStore) -> Bool {
+        isSubmitting || store.inFlight[vehicleID] != nil
+    }
+
+    /// What the sheets show as busy: sending, and also closing after a placed request, so the sheet
+    /// keeps its spinner instead of redrawing with the new lot while it slides away. The detail bar
+    /// uses `isSending`, since it stays on screen after the sheet is gone.
+    func sheetIsBusy(vehicleID: String, store: AuctionStore) -> Bool {
+        isSending(vehicleID: vehicleID, store: store) || heldState != nil
+    }
+
     /// Sends the request and settles what the screens show. Returns true when the sheet should close.
     /// Never throws, and keeps going if the caller is cancelled (the store's request does too).
     func submit(_ request: BidRequest, vehicleID: String, store: AuctionStore) async -> Bool {
@@ -88,7 +107,7 @@ final class BidFlow {
         case .buyNow: outcome = await store.buyNow(vehicleID: vehicleID)
         }
         let elapsed = ContinuousClock.now - started
-        if elapsed < minimumSendingTime { try? await Task.sleep(for: minimumSendingTime - elapsed) }
+        if elapsed < minimumSendingTime { await pause(minimumSendingTime - elapsed) }
 
         switch outcome {
         case .placed(let receipt):

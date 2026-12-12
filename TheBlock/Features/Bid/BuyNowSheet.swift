@@ -16,7 +16,7 @@ struct BuyNowSheet: View {
         let state = flow.heldState ?? store.state(forVehicleID: vehicle.id)
         let price = state?.buyNowPriceInPlay
         let sending = store.inFlight[vehicle.id]
-        let isSending = sending != nil || flow.isSubmitting || flow.heldState != nil
+        let isSending = flow.sheetIsBusy(vehicleID: vehicle.id, store: store)
         let reason = isSending ? nil : state.flatMap { BidCopy.buyNowUnavailableReason(state: $0, isOnline: store.isOnline) }
         let title = DetailCopy.TitleKind(vehicle.titleStatus)
 
