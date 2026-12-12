@@ -102,7 +102,8 @@ TheBlock.xcodeproj
 │   │   ├── RivalBidder.swift        the simulated rival, a pure function
 │   │   ├── LotState.swift           the bid state machine (derive state from events)
 │   │   ├── BuyerLedger.swift        the buyer's saved actions + anchor, Codable
-│   │   └── AuctionService.swift     protocol + SimulatedAuctionService (random delay, occasional failure)
+│   │   ├── AuctionService.swift     protocol + SimulatedAuctionService (random delay, occasional failure)
+│   │   └── AuctionBackend.swift     actor: the pretend server's ledger, judged and saved on arrival
 │   └── Tests/AuctionKitTests/       unit tests, run with `swift test` in seconds
 ├── TheBlock/                    multiplatform app target (iPhone, iPad, Mac)
 │   ├── App/                     TheBlockApp, Mac menu commands, launch arguments
@@ -146,7 +147,9 @@ Why this shape: it's easy to test (feed events and a time, check the result), a 
 
 ### App layer
 
-- `AuctionStore` (`@Observable`, `@MainActor`) loads vehicles once, holds the ledger, and exposes `state(for:)`, `place(bid:)`, `buyNow(_:)`, `resetDemo()`. It saves the ledger after each action.
+- `AuctionBackend` (an actor in AuctionKit) is the pretend server's side: it owns the ledger, judges each request when it arrives, writes the ledger to disk before accepting a change (off the main actor), handles the re-anchor and reset, and refuses a request sent before a reset. The simulated service talks to it.
+- `AuctionStore` (`@Observable`, `@MainActor`) loads vehicles, mirrors the backend's ledger snapshots, and exposes `state(for:)`, `placeBid`, `buyNow`, `resetDemo()`. It publishes `listFacts` (phase, window, Buy now, reserve per lot) and `listPrices`, which change only when the list's membership or order can, so the inventory list never reads all 200 lot states.
+- The "Other bidders" setting changes only through `resetDemo(rivalEnabled:)`, behind a confirmation: rival replies are replayed, not saved, so switching it with bids on the books would rewrite their history.
 - The store owns `now` (from the injected clock) and updates it once a second; only the small countdown views read `store.now` (so the tick doesn't redraw whole rows), instead of `TimelineView`, so a fixed clock in tests freezes everything consistently. Each tick the store diffs lot states in memory: a lot newly outbid posts the banner, haptic and VoiceOver announcement once (never at launch), and lots that change phase move between the Live / Upcoming / Ended lists.
 - Search, filter and sort are a pure `InventoryQuery` in AuctionKit, with tests. Search covers the selected Live / Upcoming / Ended list; when it's empty, the empty state offers the other two.
 - The ledger file creates its folder, and a damaged file is set aside and replaced with an empty ledger instead of crashing.
