@@ -12,11 +12,11 @@ struct BidSheet: View {
     @AccessibilityFocusState private var failureFocused: Bool
 
     var body: some View {
-        let state = store.state(forVehicleID: vehicle.id)
+        let state = flow.heldState ?? store.state(forVehicleID: vehicle.id)
         let limits = state.flatMap(BidAmounts.limits(for:))
         let amount = limits.map { BidAmounts.clamp(flow.selectedAmount ?? $0.minimum, to: $0) }
         let sending = store.inFlight[vehicle.id]
-        let isSending = sending != nil || flow.isSubmitting
+        let isSending = sending != nil || flow.isSubmitting || flow.heldState != nil
         // While a request is out the lot may already have changed under the sheet. Say nothing until it lands.
         let reason = isSending ? nil : state.flatMap { BidCopy.bidUnavailableReason(state: $0, isOnline: store.isOnline) }
 

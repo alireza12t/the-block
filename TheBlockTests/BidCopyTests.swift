@@ -134,6 +134,16 @@ struct BidCopyTests {
         #expect(banner.isStale(for: bidTestState(vehicle)))
     }
 
+    @Test func theBannerGoesStaleWhenTheAuctionEnds() throws {
+        let vehicle = try bidTestVehicle()
+        let at = bidTestState(vehicle).window.startsAt.addingTimeInterval(3600)
+        let action = BuyerAction.bid(vehicleID: vehicle.id, amount: 20_100, at: at)
+        let winning = bidTestState(vehicle, actions: [action], at: at.addingTimeInterval(1))
+        let banner = BidCopy.successBanner(for: BidReceipt(action: action, lot: winning), request: .bid(amount: 20_100), locale: us)
+        let ended = bidTestState(vehicle, actions: [action], at: winning.window.endsAt.addingTimeInterval(1))
+        #expect(banner.isStale(for: ended))
+    }
+
     @Test func aBuyNowBannerSaysTheAuctionIsClosed() throws {
         let vehicle = try bidTestVehicle(buyNow: 50_000)
         let at = bidTestState(vehicle).window.startsAt.addingTimeInterval(3600)

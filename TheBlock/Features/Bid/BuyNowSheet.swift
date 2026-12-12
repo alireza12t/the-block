@@ -11,10 +11,10 @@ struct BuyNowSheet: View {
     @AccessibilityFocusState private var failureFocused: Bool
 
     var body: some View {
-        let state = store.state(forVehicleID: vehicle.id)
+        let state = flow.heldState ?? store.state(forVehicleID: vehicle.id)
         let price = state?.buyNowPriceInPlay
         let sending = store.inFlight[vehicle.id]
-        let isSending = sending != nil || flow.isSubmitting
+        let isSending = sending != nil || flow.isSubmitting || flow.heldState != nil
         let reason = isSending ? nil : state.flatMap { BidCopy.buyNowUnavailableReason(state: $0, isOnline: store.isOnline) }
         let title = DetailCopy.TitleKind(vehicle.titleStatus)
 

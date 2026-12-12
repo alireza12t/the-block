@@ -24,11 +24,22 @@ final class BidFlow {
     private(set) var banner: BidResultBanner?
     /// True from the moment a request is sent until the sheet has been told the outcome.
     private(set) var isSubmitting = false
+    /// The lot as it was when the request was sent, kept until the sheet is gone. A bid that lands
+    /// changes the lot under the sheet (you now lead, the range is gone), and the sheet must not
+    /// redraw itself while it closes.
+    private(set) var heldState: LotState?
     @ObservationIgnored private var isSheetOpen = false
     /// How long "Placing bid…" stays on screen at least, so a fast reply doesn't flash the spinner for a few frames.
     @ObservationIgnored private let minimumSendingTime: Duration
 
-    init(minimumSendingTime: Duration = .milliseconds(600)) {
+    /// 600 ms, or the number of milliseconds in the `THEBLOCK_SENDING_HOLD_MS` environment variable.
+    /// The UI test sets it so it can reliably catch the "Placing bid…" state; nothing else does.
+    static var defaultSendingTime: Duration {
+        let override = ProcessInfo.processInfo.environment["THEBLOCK_SENDING_HOLD_MS"].flatMap(Int.init)
+        return .milliseconds(override ?? 600)
+    }
+
+    init(minimumSendingTime: Duration = BidFlow.defaultSendingTime) {
         self.minimumSendingTime = minimumSendingTime
     }
 
@@ -43,6 +54,7 @@ final class BidFlow {
 
     func sheetDisappeared() {
         isSheetOpen = false
+        heldState = nil
     }
 
     // MARK: The amount
@@ -75,6 +87,7 @@ final class BidFlow {
             return false
         }
         isSubmitting = true
+        heldState = store.state(forVehicleID: vehicleID)
         failure = nil
         defer { isSubmitting = false }
 
@@ -91,7 +104,7 @@ final class BidFlow {
         case .placed(let receipt):
             selectedAmount = nil
             banner = BidCopy.successBanner(for: receipt, request: request)
-            return true
+            return finish(closing: true)
         case .failed(let error):
             let plan = BidFailurePlan.make(for: error, request: request, lot: store.state(forVehicleID: vehicleID))
             switch plan.action {
@@ -103,15 +116,21 @@ final class BidFlow {
                 failure = Failure(message: plan.message, request: request, canRetry: false)
             case .close:
                 banner = BidCopy.problemBanner(plan.message)
-                return true
+                return finish(closing: true)
             }
             // Nobody is looking at the sheet any more, so put it where they will see it.
             if !isSheetOpen {
                 banner = BidCopy.problemBanner(plan.message)
                 failure = nil
-                return true
+                return finish(closing: true)
             }
-            return false
+            return finish(closing: false)
         }
+    }
+
+    /// Lets go of the held lot unless the sheet is about to close, which clears it once it is gone.
+    private func finish(closing: Bool) -> Bool {
+        if !closing || !isSheetOpen { heldState = nil }
+        return closing
     }
 }
