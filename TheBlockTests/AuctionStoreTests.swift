@@ -1,5 +1,6 @@
 import AuctionKit
 import Foundation
+import Observation
 import Testing
 @testable import TheBlock
 
@@ -134,8 +135,9 @@ struct AuctionStoreTests {
 
     @Test func offlineBidFailsAtOnceAndChangesNothing() async throws {
         let world = StoreWorld()
-        let store = world.makeStore(profile: .realistic)
+        let store = world.makeStore()
         await store.load()
+        store.networkProfile = .realistic
         let lot = try #require(store.liveLot())
         world.network.set(online: false)
         let sleepsBefore = world.clock.sleeps.count
@@ -184,6 +186,148 @@ struct AuctionStoreTests {
         }
         #expect(failures > 0)
         #expect(successes > 0)
+    }
+
+    @Test func aSecondRequestOnTheSameLotIsRefused() async throws {
+        let world = StoreWorld()
+        let gate = Gate()
+        let store = world.makeStore { _ in GatedService(gate: gate) }
+        await store.load()
+        let lot = try #require(store.liveLot())
+        await gate.close()
+
+        let first = Task { await store.placeBid(vehicleID: lot.id, amount: store.state(for: lot).minimumNextBid) }
+        await waitUntil { store.inFlight[lot.id] != nil }
+        #expect(store.inFlight[lot.id] != nil)
+
+        #expect(await store.buyNow(vehicleID: lot.id) == .failed(.requestInProgress))
+        #expect(store.inFlight[lot.id] != nil, "the refused request must not clear the one still on its way")
+
+        await gate.open()
+        #expect(await first.value == .failed(.serverUnavailable))
+        #expect(store.inFlight.isEmpty)
+    }
+
+    @Test func aBidInFlightDuringAResetIsRefusedAndNothingIsSaved() async throws {
+        let world = StoreWorld()
+        let gate = Gate()
+        let store = world.makeStore(profile: .fast) { deps in
+            SimulatedAuctionService(
+                inventory: { try VehicleLoader.loadBundled() },
+                ledger: deps.ledger,
+                clock: GatedClock(base: world.clock, gate: gate),
+                profile: deps.profile,
+                isOnline: deps.isOnline,
+                random: SeededRandomNumberGenerator(seed: 4)
+            )
+        }
+        await store.load()
+        let lot = try #require(store.liveLot())
+        let minimum = store.state(for: lot).minimumNextBid
+        await gate.close()
+
+        let bid = Task { await store.placeBid(vehicleID: lot.id, amount: minimum) }
+        while await gate.waiting == 0 { await Task.yield() }
+        store.resetDemo()
+        await gate.open()
+
+        #expect(await bid.value == .failed(.auctionsRestarted))
+        #expect(store.ledger.actions.isEmpty)
+        #expect(try world.savedLedger().actions.isEmpty)
+        #expect(store.state(for: lot).buyerHighestBid == nil)
+
+        // After the reset, bidding works again.
+        let again = await store.placeBid(vehicleID: lot.id, amount: store.state(for: lot).minimumNextBid)
+        guard case .placed = again else { Issue.record("expected placed, got \(again)"); return }
+    }
+
+    @Test func aFailedWriteMeansTheBidIsNotAccepted() async throws {
+        struct DiskFull: Error {}
+        let world = StoreWorld()
+        let store = world.makeStore(ledgerWriter: { ledger in
+            if !ledger.actions.isEmpty { throw DiskFull() }
+        })
+        await store.load()
+        let lot = try #require(store.liveLot())
+
+        let outcome = await store.placeBid(vehicleID: lot.id, amount: store.state(for: lot).minimumNextBid)
+
+        #expect(outcome == .failed(.couldNotSave))
+        #expect(store.ledger.actions.isEmpty)
+        #expect(store.state(for: lot).leader != .buyer)
+    }
+
+    @Test func theSavedTimeIsNeverBehindWhatTheScreensShow() async throws {
+        let world = StoreWorld()
+        // The service's clock runs half a second behind the store's, as if a tick had just run.
+        let late = ManualClock(now: world.clock.now.addingTimeInterval(-0.5))
+        let store = world.makeStore { deps in
+            SimulatedAuctionService(
+                inventory: { try VehicleLoader.loadBundled() }, ledger: deps.ledger, clock: late,
+                profile: { .instant }, isOnline: deps.isOnline
+            )
+        }
+        await store.load()
+        store.tick()
+        let lot = try #require(store.liveLot())
+        guard case .placed(let receipt) = await store.placeBid(vehicleID: lot.id, amount: store.state(for: lot).minimumNextBid) else {
+            Issue.record("expected placed"); return
+        }
+        #expect(receipt.acceptedAt == world.clock.now)
+        #expect(store.now == world.clock.now)
+    }
+
+    // MARK: Ticking
+
+    @Test func startRunsTheTickAndStopEndsIt() async throws {
+        let clock = StepClock(now: StoreWorld.launchTime)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("TheBlockTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = AuctionStore(
+            clock: clock,
+            ledgerStore: LedgerStore(fileURL: folder.appendingPathComponent("ledger.json")),
+            network: FakeNetwork(),
+            networkProfile: .instant,
+            rivalEnabled: false
+        )
+        let launch = store.now
+
+        store.start()
+        store.start()
+        await waitUntil { store.loadState == .loaded && store.now >= launch.addingTimeInterval(3) }
+        #expect(store.loadState == .loaded)
+        #expect(store.now >= launch.addingTimeInterval(3))
+
+        store.stop()
+        // A tick that was already asleep may still land once.
+        try await Task.sleep(for: .milliseconds(50))
+        let stopped = store.now
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(store.now == stopped)
+    }
+
+    // MARK: One lot at a time
+
+    @Test func changingOneLotOnlyNotifiesViewsReadingThatLot() async throws {
+        let world = StoreWorld()
+        let store = world.makeStore()
+        await store.load()
+        let lots = store.vehicles.filter { vehicle in
+            let state = store.state(for: vehicle)
+            if case .live = state.phase { return state.minimumNextBid < (vehicle.buyNowPrice ?? .max) }
+            return false
+        }
+        let watched = try #require(lots.first)
+        let other = try #require(lots.dropFirst().first)
+
+        let watchedChanged = Flag()
+        withObservationTracking { _ = store.state(for: watched) } onChange: { watchedChanged.set() }
+
+        _ = await store.placeBid(vehicleID: other.id, amount: store.state(for: other).minimumNextBid)
+        #expect(!watchedChanged.isSet, "another lot's bid must not redraw this row")
+
+        _ = await store.placeBid(vehicleID: watched.id, amount: store.state(for: watched).minimumNextBid)
+        #expect(watchedChanged.isSet)
     }
 
     // MARK: Events
@@ -327,5 +471,45 @@ struct AuctionStoreTests {
         #expect(store.ledger.actions.isEmpty)
         #expect(try world.savedLedger() == store.ledger)
         #expect(store.notice != nil)
+    }
+
+    @Test func aDamagedFileThatCantBeMovedIsNotOverwritten() async throws {
+        let world = StoreWorld()
+        let file = world.ledgerStore.fileURL
+        let folder = file.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("{ not a ledger".utf8).write(to: file)
+        // A folder nobody can write to: the file can be read but not renamed.
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+
+        let store = world.makeStore()
+        await store.load()
+        #expect(store.notice?.contains("won't be saved") == true)
+        let lot = try #require(store.liveLot())
+        _ = await store.placeBid(vehicleID: lot.id, amount: store.state(for: lot).minimumNextBid)
+        store.resetDemo()
+
+        #expect(try String(contentsOf: file, encoding: .utf8) == "{ not a ledger")
+    }
+
+    @Test func anUnreadableFileIsLeftAloneAndNotMoved() async throws {
+        let world = StoreWorld()
+        let file = world.ledgerStore.fileURL
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let ledger = BuyerLedger(anchor: world.clock.now, actions: [.bid(vehicleID: "A-0001", amount: 20_000, at: world.clock.now)])
+        try world.ledgerStore.save(ledger)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path) }
+
+        let store = world.makeStore()
+        await store.load()
+        #expect(store.notice?.contains("won't be saved") == true)
+        store.resetDemo()
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
+        #expect(try world.savedLedger() == ledger, "the unreadable file must not be replaced")
+        let names = try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path)
+        #expect(!names.contains { $0.hasPrefix("ledger-damaged-") })
     }
 }

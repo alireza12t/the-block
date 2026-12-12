@@ -71,5 +71,7 @@ public final class ManualClock: AuctionClock {
             $0.sleeps.append(seconds)
             $0.now = $0.now.addingTimeInterval(seconds)
         }
+        // Give other tasks a turn, so a loop that sleeps on this clock can't hog its thread.
+        await Task.yield()
     }
 }

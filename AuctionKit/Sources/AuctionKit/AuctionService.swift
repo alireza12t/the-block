@@ -34,6 +34,10 @@ public enum AuctionServiceError: Error, Sendable, Hashable {
     case unknownVehicle
     /// The store allows one request per lot at a time.
     case requestInProgress
+    /// The demo was reset while the request was on its way, so it was refused.
+    case auctionsRestarted
+    /// The request was fine but couldn't be written to the device, so it wasn't accepted.
+    case couldNotSave
 
     /// The request never got an answer, so trying again can work.
     public var isNetworkFailure: Bool {
@@ -43,12 +47,14 @@ public enum AuctionServiceError: Error, Sendable, Hashable {
         }
     }
 
-    /// A plain sentence for the screen. Network failures say nothing was placed.
-    public func message(for request: BidRequest) -> String {
+    /// A plain sentence for the screen. Network failures say nothing was placed. Pass nil when the
+    /// kind of request isn't known.
+    public func message(for request: BidRequest?) -> String {
         let thing: String
         switch request {
         case .bid: thing = "bid"
         case .buyNow: thing = "purchase"
+        case nil: thing = "request"
         }
         switch self {
         case .offline:
@@ -59,6 +65,10 @@ public enum AuctionServiceError: Error, Sendable, Hashable {
             return "This vehicle isn't available any more."
         case .requestInProgress:
             return "Your \(thing) is still being sent."
+        case .auctionsRestarted:
+            return "The auctions restarted. Your \(thing) wasn't placed."
+        case .couldNotSave:
+            return "Couldn't save your \(thing) on this device, so it wasn't placed."
         case .bidRejected(let reason):
             return Self.message(for: reason)
         case .buyNowRejected(let reason):
@@ -86,7 +96,7 @@ public enum AuctionServiceError: Error, Sendable, Hashable {
         case .ended: "The auction ended before your purchase arrived."
         case .alreadyBought: "You already bought this vehicle."
         case .noBuyNowPrice: "This vehicle has no Buy now price."
-        case .bidReachedBuyNow: "Bidding reached the Buy now price, so Buy now is gone."
+        case .bidReachedBuyNow: "The price reached the Buy now price, so Buy now is no longer available."
         }
     }
 
@@ -96,7 +106,7 @@ public enum AuctionServiceError: Error, Sendable, Hashable {
 }
 
 extension AuctionServiceError: LocalizedError {
-    public var errorDescription: String? { message(for: .bid(amount: 0)) }
+    public var errorDescription: String? { message(for: nil) }
 }
 
 /// The auction's side of the app, as the app sees it. Everything goes through here so the screens
