@@ -72,6 +72,7 @@ struct StatusBadge: View {
             Image(systemName: kind.symbol)
                 .imageScale(.small)
                 .symbolDraw(isEnabled: kind == .winning || kind == .won)
+                .symbolPulse(isActive: kind == .live)
             Text(label)
         }
         .font(.caption.weight(.bold))
