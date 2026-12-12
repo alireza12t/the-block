@@ -60,7 +60,7 @@ With no backend, nobody else ever bids, so "outbid" and "sold to someone else" c
 
 ## Look and feel: Liquid Glass
 
-The app uses Apple's current design (Liquid Glass, iOS 26 and later). Stock SwiftUI controls get it for free: the floating tab bar with a separate search button, toolbar buttons, sheets. We add glass only to the floating bid bar. Content (cards, prices, specs) stays solid so it's always readable. Reduce Transparency and Increase Contrast make the glass solid automatically. Mac keyboard shortcuts: ⌘F to search, Return to open the bid, arrow keys to move through results.
+The app runs on iOS 18 and macOS 15 and up. On iOS 26 and later it uses Apple's current design (Liquid Glass) and the newer SF Symbols animations; older versions get a plain material and simple symbols, each through one small `#available` modifier. Stock SwiftUI controls get it for free: the floating tab bar with a separate search button, toolbar buttons, sheets. We add glass only to the floating bid bar. Content (cards, prices, specs) stays solid so it's always readable. Reduce Transparency and Increase Contrast make the glass solid automatically. Mac keyboard shortcuts: ⌘F to search, Return to open the bid, arrow keys to move through results.
 
 ## Time normalization (proposal)
 
