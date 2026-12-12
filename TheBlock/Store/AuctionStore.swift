@@ -346,7 +346,9 @@ final class AuctionStore {
         vehiclesByID = Dictionary(uniqueKeysWithValues: scheduled.map { ($0.id, $0) })
         windows = schedule.windows(anchor: ledger.anchor)
         now = time
-        refreshStates(emitEvents: false)
+        // On the first load there are no earlier states, so nothing is announced. On a refresh, a
+        // change since the last tick (a rival reply, a lot ending) is announced as usual.
+        refreshStates(emitEvents: true)
     }
 
     private func derive(_ vehicle: Vehicle, at time: Date) -> LotState {

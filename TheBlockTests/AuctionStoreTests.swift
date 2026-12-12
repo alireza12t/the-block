@@ -216,6 +216,22 @@ struct AuctionStoreTests {
         #expect(relaunched.state(for: lot).leader == .otherDealer)
     }
 
+    @Test func aRefreshDoesNotSwallowAnOutbid() async throws {
+        let world = StoreWorld()
+        let store = world.makeStore(rival: true)
+        await store.load()
+        let lot = try #require(store.liveLot(rivalAnswers: true))
+        let minimum = store.state(for: lot).minimumNextBid
+        _ = await store.placeBid(vehicleID: lot.id, amount: minimum)
+
+        // The rival replies, and the next thing to happen is a pull to refresh, not a tick.
+        world.clock.advance(by: 11)
+        await store.refresh()
+
+        let outbids = store.drainEvents().filter { $0 == .outbid(vehicleID: lot.id, currentBid: minimum + 100) }
+        #expect(outbids.count == 1)
+    }
+
     @Test func lotsMovingBetweenListsAreReported() async throws {
         let world = StoreWorld()
         let store = world.makeStore()
