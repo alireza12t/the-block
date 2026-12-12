@@ -59,8 +59,7 @@ struct AppShell: View {
     }
 
     var body: some View {
-        let alerts = showsBanner ? outbid.alerts : []
-        return Group {
+        Group {
             #if os(macOS)
             splitView
             #else
@@ -69,18 +68,6 @@ struct AppShell: View {
         }
         .onChange(of: store.isOnline) { _, online in announceConnection(online) }
         .task { if !store.isOnline { announceConnection(false) } }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if !alerts.isEmpty {
-                OutbidBanner(alerts: alerts) {
-                    outbid.dismissAll()
-                    if alerts.count == 1 { open(alerts[0].vehicleID) } else { openMyBids() }
-                } dismiss: {
-                    outbid.dismissAll()
-                }
-                .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
-            }
-        }
-        .animation(reduceMotion ? nil : .default, value: alerts.map(\.id))
         .sensoryFeedback(.warning, trigger: outbid.shownCount)
         .resetDemoConfirmation(isPresented: $confirmingReset, store: store)
         .focusedSceneValue(\.confirmingReset, $confirmingReset)
@@ -90,6 +77,26 @@ struct AppShell: View {
             SettingsView()
         }
         #endif
+    }
+
+    /// The outbid banner goes inside each screen, under the navigation bar, so it never covers it.
+    @ViewBuilder private var banner: some View {
+        let alerts = showsBanner ? outbid.alerts : []
+        if !alerts.isEmpty {
+            OutbidBanner(alerts: alerts) {
+                outbid.dismissAll()
+                if alerts.count == 1 { open(alerts[0].vehicleID) } else { openMyBids() }
+            } dismiss: {
+                outbid.dismissAll()
+            }
+            .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+        }
+    }
+
+    private func withBanner<Content: View>(_ content: Content) -> some View {
+        content
+            .safeAreaInset(edge: .top, spacing: 0) { banner }
+            .animation(reduceMotion ? nil : .default, value: outbid.alerts.map(\.id))
     }
 
     /// Keeps the open lot when an iPad window changes between tabs and split view.
@@ -137,22 +144,22 @@ struct AppShell: View {
         TabView(selection: Binding(get: { section ?? .inventory }, set: { section = $0 })) {
             Tab(ShellSection.inventory.title, systemImage: ShellSection.inventory.symbol, value: ShellSection.inventory) {
                 NavigationStack(path: $inventoryPath) {
-                    InventoryView(mode: .push(open: { id in if inventoryPath.last != id { inventoryPath.append(id) } }))
+                    withBanner(InventoryView(mode: .push(open: { id in if inventoryPath.last != id { inventoryPath.append(id) } })))
                         .toolbar { settingsButton }
                         .navigationDestination(for: Vehicle.ID.self) { id in
-                            DetailPlaceholder(vehicle: store.vehicle(withID: id))
+                            withBanner(DetailPlaceholder(vehicle: store.vehicle(withID: id)))
                         }
                 }
             }
             Tab(ShellSection.myBids.title, systemImage: ShellSection.myBids.symbol, value: ShellSection.myBids) {
                 NavigationStack(path: $myBidsPath) {
-                    MyBidsView(
+                    withBanner(MyBidsView(
                         mode: .push(open: { id in if myBidsPath.last != id { myBidsPath.append(id) } }),
                         browseInventory: { section = .inventory }
-                    )
+                    ))
                     .toolbar { settingsButton }
                     .navigationDestination(for: Vehicle.ID.self) { id in
-                        DetailPlaceholder(vehicle: store.vehicle(withID: id))
+                        withBanner(DetailPlaceholder(vehicle: store.vehicle(withID: id)))
                     }
                 }
             }
@@ -184,14 +191,14 @@ struct AppShell: View {
             .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 260)
             #endif
         } content: {
-            Group {
+            withBanner(Group {
                 switch section ?? .inventory {
                 case .inventory:
                     InventoryView(mode: .select($selectedVehicleID))
                 case .myBids:
                     MyBidsView(mode: .select($selectedVehicleID), browseInventory: { section = .inventory })
                 }
-            }
+            })
             #if os(iOS)
             .toolbar { settingsButton }
             #endif
