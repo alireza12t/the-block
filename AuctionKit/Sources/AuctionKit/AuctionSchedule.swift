@@ -1,9 +1,18 @@
 import Foundation
 
-/// A vehicle whose `auction_start` couldn't be read as a date.
+/// A vehicle left out of the schedule, and why.
 public struct MalformedAuctionStart: Error, Sendable, Hashable {
+    public enum Reason: Sendable, Hashable {
+        /// `auction_start` couldn't be read as a date.
+        case unreadableDate
+        /// Another vehicle earlier in the list already has this id. The first one wins.
+        case duplicateID
+    }
+
     public let vehicleID: String
+    /// The raw `auction_start` of the vehicle that was left out.
     public let value: String
+    public let reason: Reason
 }
 
 /// Turns the data's past, zoneless start times into live auction windows.
@@ -24,18 +33,23 @@ public struct AuctionSchedule: Sendable {
     /// Parsed start of each vehicle, in data time, by vehicle id.
     public let starts: [String: Date]
 
-    /// Vehicles left out because their start couldn't be parsed.
+    /// Vehicles left out: an unreadable start, or an id that was already used.
     public let malformed: [MalformedAuctionStart]
 
     public init(vehicles: [Vehicle]) {
         var starts: [String: Date] = [:]
         var malformed: [MalformedAuctionStart] = []
         for vehicle in vehicles {
-            if let start = Self.parseStart(vehicle.auctionStart) {
+            let reason: MalformedAuctionStart.Reason
+            if starts[vehicle.id] != nil {
+                reason = .duplicateID
+            } else if let start = Self.parseStart(vehicle.auctionStart) {
                 starts[vehicle.id] = start
+                continue
             } else {
-                malformed.append(MalformedAuctionStart(vehicleID: vehicle.id, value: vehicle.auctionStart))
+                reason = .unreadableDate
             }
+            malformed.append(MalformedAuctionStart(vehicleID: vehicle.id, value: vehicle.auctionStart, reason: reason))
         }
         self.starts = starts
         self.malformed = malformed

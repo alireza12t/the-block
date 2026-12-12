@@ -64,9 +64,24 @@ struct AuctionScheduleTests {
         """
         let schedule = AuctionSchedule(vehicles: try VehicleLoader.decode(Data(json.utf8)))
         #expect(Array(schedule.starts.keys) == ["good"])
-        #expect(schedule.malformed == [MalformedAuctionStart(vehicleID: "bad", value: "2026-04-03T13:00:00Z")])
+        #expect(schedule.malformed == [MalformedAuctionStart(vehicleID: "bad", value: "2026-04-03T13:00:00Z", reason: .unreadableDate)])
         #expect(schedule.window(for: "bad", anchor: anchor) == nil)
         #expect(schedule.window(for: "good", anchor: anchor) != nil)
+    }
+
+    @Test func duplicateIDIsReportedAndFirstOneWins() throws {
+        let json = """
+        [\(Self.vehicleJSON(id: "same", start: "2026-04-03T13:00:00")),
+         \(Self.vehicleJSON(id: "same", start: "2026-04-04T13:00:00"))]
+        """
+        let schedule = AuctionSchedule(vehicles: try VehicleLoader.decode(Data(json.utf8)))
+        #expect(schedule.starts == ["same": AuctionSchedule.parseStart("2026-04-03T13:00:00")!])
+        #expect(schedule.malformed == [MalformedAuctionStart(vehicleID: "same", value: "2026-04-04T13:00:00", reason: .duplicateID)])
+    }
+
+    /// Clocks jumped from 02:00 to 03:00 on March 8, 2026, so 02:30 never happened in Toronto.
+    @Test func timeSkippedByDSTIsRejected() {
+        #expect(AuctionSchedule.parseStart("2026-03-08T02:30:00") == nil)
     }
 
     // MARK: Windows
