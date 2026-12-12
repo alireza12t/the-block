@@ -1,0 +1,143 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-12T17:50:00Z"
+ },
+ "title": "The Block buyer app mockups",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Inventory, light"
+  },
+  "InventoryDark.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Inventory, dark"
+  },
+  "Filters.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Filters sheet"
+  },
+  "LargeText.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Inventory, largest text size"
+  },
+  "Detail.dc.html": {
+   "x": 0,
+   "y": 1264,
+   "w": 390,
+   "h": 1640,
+   "title": "Vehicle detail, light (full scroll)"
+  },
+  "DetailDark.dc.html": {
+   "x": 470,
+   "y": 1264,
+   "w": 390,
+   "h": 1640,
+   "title": "Vehicle detail, dark"
+  },
+  "BidStates.dc.html": {
+   "x": 0,
+   "y": 3324,
+   "w": 2540,
+   "h": 920,
+   "title": "Bid flow A to F"
+  },
+  "SplitView.dc.html": {
+   "x": 0,
+   "y": 4664,
+   "w": 1280,
+   "h": 800,
+   "title": "iPad and Mac, three-column split view"
+  },
+  "MyBids.dc.html": {
+   "x": 940,
+   "y": 1264,
+   "w": 390,
+   "h": 844,
+   "title": "My bids, plus empty states"
+  },
+  "Tokens.dc.html": {
+   "x": 1410,
+   "y": 1264,
+   "w": 900,
+   "h": 900,
+   "title": "Color tokens, light and dark"
+  },
+  "GlassAccess.dc.html": {
+   "x": 1360,
+   "y": 4664,
+   "w": 1280,
+   "h": 600,
+   "title": "Liquid Glass with Reduce Transparency and Increase Contrast, title and damage states"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "InventoryDark.dc.html",
+  "Filters.dc.html",
+  "LargeText.dc.html",
+  "Detail.dc.html",
+  "DetailDark.dc.html",
+  "BidStates.dc.html",
+  "SplitView.dc.html",
+  "MyBids.dc.html",
+  "Tokens.dc.html",
+  "GlassAccess.dc.html"
+ ],
+ "notes": {
+  "row1": {
+   "x": 0,
+   "y": -300,
+   "text": "1. Browse and search",
+   "kind": "title1",
+   "maxW": 1800
+  },
+  "row2": {
+   "x": 0,
+   "y": 964,
+   "text": "2. Detail, My bids, colors",
+   "kind": "title1",
+   "maxW": 2310
+  },
+  "row3": {
+   "x": 0,
+   "y": 3024,
+   "text": "3. Bid flow",
+   "kind": "title1",
+   "maxW": 2540
+  },
+  "row4": {
+   "x": 0,
+   "y": 4364,
+   "text": "4. iPad, Mac, glass and accessibility",
+   "kind": "title1",
+   "maxW": 2640
+  },
+  "personas": {
+   "x": 1900,
+   "y": 0,
+   "w": 420,
+   "size": "m",
+   "fill": "blue",
+   "text": "Two kinds of buyers, one app\n\nTraditional dealer (prefers desktop, dislikes fiddly phone apps): the Mac and iPad layout is a first-class target, not a stretched phone. Plain words on every control (\"Bid $34,500\", not an icon). Grade, reserve and title explained in one line where they appear. A confirm step before any bid. Large text never breaks a layout. No gesture-only actions.\n\nTech-forward dealer (lives on the phone, hates missing a lot): Ending soonest is the default sort. Quick +$ chips on the bid sheet, two taps to bid. My bids tab shows winning or outbid at a glance. Outbid banner appears in-app straight away. Search takes VIN or lot. Mac keyboard shortcuts.\n\nBalance: one clean default for everyone, power features sit one tap away and never in the way. No separate simple or pro mode to maintain."
+  }
+ },
+ "designSystems": []
+}

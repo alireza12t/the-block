@@ -65,11 +65,11 @@ The app runs on iOS 18 and macOS 15 and up. On iOS 26 and later it uses Apple's 
 
 ## Time normalization
 
-The data's `auction_start` values have no time zone (2026-03-31 09:00 to 2026-04-06 20:00, all in the past). We parse them with a fixed-format date parser set to America/Toronto, since a standard ISO 8601 parser rejects a string with no zone. The zone barely matters after the shift, but parsing it explicitly avoids a silent failure.
+The data's `auction_start` values have no time zone (2026-03-31 09:00 to 2026-04-06 20:00, all in the past, always on the hour). We parse them with a fixed-format parser set to America/Toronto, since a standard ISO 8601 parser rejects a string with no zone.
 
-Then a plain shift, no compression: every auction moves by the same offset so the data's middle lands a little before "now", and every auction runs a fixed length. The order and spacing stay real. Exact offset and length are picked in the build task so that some lots are ended, many are live and some are upcoming, and documented in the README.
+Then a plain shift: every start moves by `anchor - reference`, where **reference = 2026-04-03 12:57 Toronto** and the anchor is the moment of first launch. **Every auction runs 24 hours.** Measured on the data, right after launch: **65 ended, 30 live, 105 upcoming, and 3 end within 10 minutes**, so the demo shows endings straight away. The last auction ends about 4 days 7 hours after the anchor.
 
-**Stale demo**: the anchor is saved so bids stay consistent across launches, but a day later everything would be ended. So the app re-anchors on launch when the anchor is older than 12 hours, and "Reset demo auctions" (in the empty state, the Mac menu and My bids) re-times everything and clears your bids. The clock is injected, so tests and the UI test use a fixed time.
+**Re-anchor rule**: on launch, if no lot is live any more, the app re-anchors and clears bids (they're all on ended lots by then), with a one-line notice. "Reset demo auctions" does the same on demand, from the empty state and the Mac menu. The clock is injected everywhere, so tests and the UI test use a fixed time.
 
 ## Risks and data facts (from a gap check against the spec)
 
@@ -92,7 +92,9 @@ TheBlock.xcodeproj
 ├── AuctionKit/                  local Swift package, no UI, iOS 18 / macOS 15
 │   ├── Sources/AuctionKit/
 │   │   ├── Vehicle.swift            Decodable model, PNG image URLs, grade band
-│   │   ├── VehicleLoader.swift      reads the bundled vehicles.json
+│   │   ├── VehicleLoader.swift      decodes vehicles.json from Data
+│   │   ├── Resources/vehicles.json  bundled with the package, so `swift test` sees it too
+│   │   ├── InventoryQuery.swift     search, filter, sort (pure)
 │   │   ├── AuctionSchedule.swift    time normalization: parse, anchor, shift, status
 │   │   ├── BidRules.swift           $100 step, minimum next bid, what's allowed
 │   │   ├── RivalBidder.swift        the simulated rival, a pure function
@@ -107,7 +109,6 @@ TheBlock.xcodeproj
 │   ├── Features/Detail/         photos, condition, damage, title, specs, seller, bid bar
 │   ├── Features/Bidding/        bid sheet, buy now sheet, result and outbid banners
 │   ├── Features/MyBids/         needs attention, winning, ended
-│   └── Resources/vehicles.json  copied from data/
 └── TheBlockUITests/             one UI test: the bid flow
 ```
 
@@ -123,18 +124,18 @@ The core idea, and the thing to show first in the walkthrough: **lot state is de
 
 `LotState.derive(vehicle, window, actions, rival, now) -> LotState` is a pure function. It starts from the seed data (starting bid, current bid, bid count), replays the buyer's actions for that lot in time order, lets the rival answer each buyer bid, and stops at `now`. It returns:
 
-- `phase`: `.upcoming(startsIn)`, `.live(endsIn, endingSoon)`, `.ended(outcome)`
+- `phase`: `.upcoming(startsAt)`, `.live(endsAt, endingSoon)`, `.ended(outcome)`. Absolute dates, so the state doesn't change every second.
 - `currentBid`, `bidCount`, `leader` (`.nobody`, `.buyer`, `.otherDealer`)
 - `minimumNextBid`, `reserveStatus` (`.met`, `.notMet`, `.none`), `buyNowAvailable`
 - `outcome` when ended: `.won`, `.highBidderReserveNotMet`, `.soldToOther`, `.endedReserveNotMet`, `.noBids`, `.bought`
 
-Placing a bid is a separate check, `BidRules.validate(amount, state, now)`, which returns `.ok` or a reason: `.notOpenYet`, `.ended`, `.belowMinimum`, `.notAStep`, `.alreadyBought`. The store appends the action only when it's `.ok`.
+Placing a bid is a separate check, `BidRules.validate(amount, state, now)`, which returns `.ok` or a reason: `.notOpenYet`, `.ended`, `.belowMinimum`, `.notAStep`, `.alreadyLeading`, `.atOrAboveBuyNow` (use Buy now instead), `.alreadyBought`. The store appends the action only when it's `.ok`. More rules: you can't bid while you're the high bidder; Buy now only while live; on upcoming lots the seed current bid shows as "pre-bids"; a bid placed before the rival answers is just the next event in the replay.
 
 Why this shape: it's easy to test (feed events and a time, check the result), a relaunch can't get out of sync, the rival can't lose a reply, and "Reset demo" is just a new anchor and an empty list.
 
 ### The simulated rival
 
-`RivalBidder` is a pure function of (vehicle, the buyer's bid, when it was placed, now). About half the lots, picked by a stable hash of the lot number, have a rival. A rival answers a buyer bid 4 to 10 seconds later (from the same hash) with one $100 step, as long as that stays under its ceiling (below buy now, or a little over the reserve when there's no buy now) and isn't in the last 30 seconds. A launch argument turns it off for the UI test.
+`RivalBidder` is a pure function of (vehicle, the buyer's bid, when it was placed, now). It uses an explicit stable hash of the lot number (FNV-1a, not Swift's `Hasher`, which changes every launch), checked with golden-value tests. About half the lots have a rival. It answers a buyer bid 4 to 10 seconds later with one $100 step, never in the last 30 seconds, and never above its ceiling: $100 under buy now when there is one, else the reserve plus 5 to 10%, else (45 lots have neither) the seed current or starting bid plus 10 to 20%. A launch argument turns it off for the UI test.
 
 ### Time normalization
 
@@ -143,7 +144,9 @@ Why this shape: it's easy to test (feed events and a time, check the result), a 
 ### App layer
 
 - `AuctionStore` (`@Observable`, `@MainActor`) loads vehicles once, holds the ledger, and exposes `state(for:)`, `place(bid:)`, `buyNow(_:)`, `resetDemo()`. It saves the ledger after each action.
-- Countdowns use `TimelineView` so only the visible rows tick. A once-a-second task in the store notices new rival replies, then posts the outbid banner, the haptic and the VoiceOver announcement once.
+- The store owns `now` (from the injected clock) and updates it once a second; views read `store.now` instead of `TimelineView`, so a fixed clock in tests freezes everything consistently. Each tick the store diffs lot states in memory: a lot newly outbid posts the banner, haptic and VoiceOver announcement once (never at launch), and lots that change phase move between the Live / Upcoming / Ended lists.
+- Search, filter and sort are a pure `InventoryQuery` in AuctionKit, with tests. Search covers the selected Live / Upcoming / Ended list; when it's empty, the empty state offers the other two.
+- The ledger file creates its folder, and a damaged file is set aside and replaced with an empty ledger instead of crashing.
 - Layout: `TabView` (Inventory, My bids with a badge) on iPhone; `NavigationSplitView` on iPad and Mac. Bid and buy now are sheets (centered on iPad and Mac).
 - Newer looks behind one modifier each: `glassBar()` uses `.glassEffect` on iOS/macOS 26 and `.regularMaterial` before; `symbolDraw()` uses Draw On on 26 and a plain symbol before.
 
@@ -160,25 +163,36 @@ Why this shape: it's easy to test (feed events and a time, check the result), a 
 
 ## Task list
 
-Each task is one branch (`task/N-name`) and one PR into `main` on the fork. A fresh reviewer agent checks every PR; only the lead merges, one at a time, after rebase, build and test. At most 2 build agents at once.
+Each task is one branch (`task/NN-name`) and one PR into `main` on the fork. A fresh reviewer agent checks every PR. Only the lead merges, one at a time, after rebase, build and test. At most 2 build agents at once. Every UI PR builds for iPhone and Mac and includes simulator screenshots (light, dark, largest text). Accessibility is part of each feature's done check, not a late pass.
 
-| # | Task | Builder | Reviewer | Depends on | Done when |
+| # | Task | Builder | Reviewer | After | Done when |
 |---|---|---|---|---|---|
-| 1 | **Scaffold**: Xcode project (iOS 18 / macOS 15, no signing team), AuctionKit package, bundled JSON, `Vehicle` + loader + helpers (PNG URLs, grade band, province code), README "how to run" stub | Sonnet | Sonnet | none | App launches on iPhone sim and Mac showing "200 vehicles"; `swift test` passes decode tests (all 200 decode, nullables handled, PNG rewrite) |
-| 2 | **Time normalization**: `AuctionSchedule`, parsing, anchor, shift, fixed length, phases, ending soon, re-anchor rule | Opus | Opus | 1 | Tests: parsing zoneless strings, phase boundaries, ending soon at 5 min, distribution at the anchor, re-anchor after 12 h, all with an injected clock |
-| 3 | **Bid engine**: `BidRules`, `LotState.derive`, `RivalBidder`, outcomes, `BuyerLedger` Codable | Opus | Opus | 1 (can run beside 2; takes the time window as input) | Tests: $100 step, minimum next bid with and without bids, can't bid below current / on upcoming / on ended, reserve met / not met / none, buy now ends it and hides at the price, every outcome, rival answers, rival ceiling, no reply in the last 30 s, replay after relaunch gives the same state |
-| 4 | **Store and persistence**: `AuctionStore`, ledger file, reset demo, rival-reply watcher, launch arguments (fixed clock, rival off, clean store) | Sonnet | Opus | 2, 3 | Bids survive a relaunch; reset clears them; a store test covers place, outbid and reset |
-| 5 | **Design system and inventory**: color assets (light, dark), StatusBadge, formatters (CAD by locale, km, province), `glassBar` and `symbolDraw` modifiers, inventory list, search, Live/Upcoming/Ended switch, filter sheet, sort, empty states | Sonnet | Sonnet | 4 | Matches mockup boards 1 and the token board; search finds by make, model, VIN and lot; previews for light, dark and largest text |
-| 6 | **Vehicle detail**: photo carousel with arrows and placeholder, status and price block, condition with grade words, damage notes or "No damage reported", title warning, specs, seller, glass bid bar (buttons only), tab bar hidden | Sonnet | Sonnet | 5 | Matches detail boards; photos fall back to the placeholder offline; VoiceOver reads each section |
-| 7 | **Bidding and My bids**: one-step bid sheet (stepper, chips, confirm), buy now sheet, can't-bid states, result and outbid banners, haptics, symbol animations (gated, Reduce Motion), VoiceOver announcements, My bids tab with badge | Sonnet | Opus | 6 | Full bid, outbid and buy now flow works by hand; every ended outcome shows the right copy |
-| 8 | **iPad, Mac and accessibility pass**: NavigationSplitView, Mac menu commands and shortcuts, centered sheets, Dynamic Type stacking, VoiceOver labels, adjustable stepper, focus on banners, the bid flow UI test | Sonnet | Sonnet | 7 | UI test passes; Mac app works with keyboard only; largest text has no truncation on the main screens |
-| 9 | **Docs, screenshots, CI**: README (per SUBMISSION.md, link to the original challenge), screenshots, WALKTHROUGH-PREP, finish WORKFLOW and DECISIONS, GitHub Actions running `swift test` and an app build | Sonnet (writing), Haiku (screenshot sorting, formatting) | Fable (final review) | 8 | A fresh clone builds from the README alone; CI is green |
+| 1 | **Scaffold and CI**: Xcode project with folder-synced groups and all targets up front (app, app unit tests, UI tests), shared scheme, Mac sandbox with outgoing network, Xcode `.gitignore`; AuctionKit package (low `swift-tools-version`, Swift 6 mode) with `vehicles.json` as a resource; `Vehicle`, loader, helpers; shared `AuctionWindow` and `AuctionPhase` types; GitHub Actions running `swift test` and an app build on an Xcode 26 runner (verify the image exists) | Sonnet | Sonnet | none | CI green; `swift test` decodes all 200 with nullables and PNG URLs; app launches on the iOS 18.6 simulator and the Mac showing "200 vehicles" |
+| 2 | **Time normalization**: `AuctionSchedule` (parse, anchor, shift, 24 h length, phase, ending soon, re-anchor rule) | Opus | Opus | 1 | Tests with an injected clock: zoneless parsing, phase boundaries, ending soon at 5 min, the 65 / 30 / 105 mix at the anchor, re-anchor when nothing is live |
+| 3 | **Bid rules and state machine**: `BidRules`, `LotState.derive`, outcomes, `BuyerLedger` (no rival yet) | Opus | Opus | 1 (beside 2) | Tests: $100 step, minimum with and without bids, every `validate` reason, reserve met / not met / none, buy now ends it and hides at the price, every outcome, replay gives the same state |
+| 4 | **Simulated rival**: `RivalBidder` plugged into `derive` | Opus | Opus | 3 | Tests: golden hash values, about half the lots, delay range, ceiling on all three lot types, no reply in the last 30 s, no reply when off |
+| 5 | **Store and persistence**: `AuctionStore`, clock, once-a-second tick and diff, ledger file (folder, bad file), reset, re-anchor notice, launch arguments | Sonnet | Opus | 2, 4 | Unit tests: place, outbid once (not at launch), reset, relaunch against a temp file restores state |
+| 6 | **Design system, shell and query**: color assets, StatusBadge, formatters (CAD by locale, km, province), `glassBar` and `symbolDraw` modifiers, adaptive shell (TabView on iPhone, NavigationSplitView on iPad and Mac) with placeholder screens, `InventoryQuery` with tests | Sonnet | Sonnet | 1 (beside 2 to 4) | Query tests pass; shell runs on iPhone, iPad and Mac; token colors match the token board (light, dark) |
+| 7 | **Inventory**: list rows, search, Live / Upcoming / Ended switch, filter sheet, sort, empty states, combined VoiceOver row labels, rows that stack at large text | Sonnet | Sonnet | 5, 6 | Screenshots match board 1 in light, dark and largest text; search finds by make, model, VIN and lot |
+| 8 | **Vehicle detail**: photos with arrows and placeholder, status and price, condition with grade words, damage or "No damage reported", title warning, specs, seller, glass bid bar (buttons only), tab bar hidden | Sonnet | Sonnet | 7 | Screenshots match board 2; offline shows placeholders; VoiceOver labels on every section |
+| 9 | **Bid and buy now**: one-step bid sheet (stepper with adjustable action, chips, confirm), buy now sheet, can't-bid states, result banner, the bid flow UI test with `performAccessibilityAudit()`. **Minimum bar is done here.** | Sonnet | Opus | 8 | UI test passes on iPhone; audit passes; all bid states reachable |
+| 10 | **My bids and polish**: My bids tab with badge, outbid banner, haptics, symbol animations (Draw On, bounce, pulse; off with Reduce Motion), Mac menu commands and shortcuts | Sonnet | Sonnet | 9 | Screenshots of My bids; outbid shows once; Mac keyboard path works (⌘F, Return) |
+| 11 | **Docs and screenshots**: README per SUBMISSION.md (link to the original challenge), screenshots, WALKTHROUGH-PREP, finish WORKFLOW and DECISIONS | Sonnet, Haiku for screenshot sorting | Fable (final review) | 10 | A fresh clone builds from the README alone; CI green |
 
-Waves: 1, then 2 and 3 together, then 4, 5, 6, 7, 8, 9 in order. Phase 3 (QA on iPhone SE, large iPhone, iPad, Mac, usability pass, your 15-minute test plan) comes after 9.
+Waves: 1; then 2, 3 and 6 can overlap (max 2 builds at once; 2 and 3 are logic-only and build fast); 4 after 3; 5 after 2 and 4; then 7 to 11 in order.
+
+Cut first if time runs short: task 10's polish (keep My bids), then Mac shortcuts beyond ⌘F and Return. The variable-draw countdown ring is cut already.
+
+### Environment notes
+
+- This Mac has Xcode 27.2 only, so "builds on Xcode 26" is checked by CI, not locally.
+- Only the iOS 18.6 simulator runtime is installed. That tests the iOS 18 fallback on iPhone. Seeing Liquid Glass on iPhone needs an iOS 26 or 27 simulator runtime (a several-GB download, Alireza's call). The Mac app shows Liquid Glass already (macOS 27).
+- The macOS 15 fallback can't be run on this Mac at all. It's covered by the same gated modifier as iOS 18.
+- Reviewer agents can't open the private design canvas, so the mockup sources are in `docs/mockups/source/` (HTML they can read).
 
 ## Mockups
 
-Design canvas: https://claude.ai/artifact/AcdLq845iawi3fsGtnUt4w (inventory light, dark, filters, large text, detail light and dark, bid flow states, iPad and Mac split view, and a note on the two buyer types). A separate reviewer (Fable) did a UI/UX and accessibility review with measured contrast and color-blind simulation. Fixed from it: Live vs Ending soon was color only (now different fill, lightness, icon and words), two text pairs under 4.5:1, missing bid error states, missing My bids and empty states, missing Buy now confirm, grade wording that contradicted the report text, prototype copy in the UI, touch targets under 44pt, control borders under 3:1, "Raise bid" while already winning, and confirm buttons in the same spot as review (double-tap risk).
+Design canvas: https://claude.ai/artifact/AcdLq845iawi3fsGtnUt4w (private). Source files for agents: `docs/mockups/source/`. Boards: (inventory light, dark, filters, large text, detail light and dark, bid flow states, iPad and Mac split view, and a note on the two buyer types). A separate reviewer (Fable) did a UI/UX and accessibility review with measured contrast and color-blind simulation. Fixed from it: Live vs Ending soon was color only (now different fill, lightness, icon and words), two text pairs under 4.5:1, missing bid error states, missing My bids and empty states, missing Buy now confirm, grade wording that contradicted the report text, prototype copy in the UI, touch targets under 44pt, control borders under 3:1, "Raise bid" while already winning, and confirm buttons in the same spot as review (double-tap risk).
 
 Not done yet, honestly:
 - Dark mode is drawn for inventory and detail only. The other screens have a dark token board, not drawn screens.
@@ -188,4 +202,4 @@ Not done yet, honestly:
 
 After a look at the real OPENLANE Canada App Store screenshots we added a Live / Upcoming / Ended segmented control on top of the list (they use Upcoming / Active tabs), a watch heart on each card, and kept the one-tap "Bid $X" button that opens the confirm (they have "Quick bid +$100").
 
-Screenshots get exported into `docs/mockups/` once approved.
+PNG exports go in `docs/mockups/` (Share › Export on the canvas).

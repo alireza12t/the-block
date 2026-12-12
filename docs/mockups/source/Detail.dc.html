@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vehicle detail</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 1640px; box-sizing: border-box; position: relative; background: {{t.bg}}; color: {{t.ink}}; font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; overflow: hidden">
+  <div role="img" aria-label="Photo 1 of 4, 2023 Ram 1500 Laramie" style="height: 330px; padding-top: 50px; box-sizing: border-box; background: {{t.photo}}; color: {{t.ink2}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; position: relative">
+    <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15v-3l2-5h14l2 5v3"></path><path d="M3 15h18v2H3z"></path><circle cx="7" cy="17" r="1.6"></circle><circle cx="17" cy="17" r="1.6"></circle></svg>
+    <span style="font-size: 13px">Loading photo 1 of 4</span>
+    <button aria-label="Previous photo" style="position: absolute; left: 8px; top: 118px; width: 44px; height: 44px; border-radius: 22px; border: 0; background: rgba(0,0,0,0.55); color: #FFFFFF; font-size: 20px">‹</button>
+    <button aria-label="Next photo" style="position: absolute; right: 8px; top: 118px; width: 44px; height: 44px; border-radius: 22px; border: 0; background: rgba(0,0,0,0.55); color: #FFFFFF; font-size: 20px">›</button>
+    <a href="Main.dc.html" aria-label="Back to inventory" style="position: absolute; left: 16px; top: 54px; width: 44px; height: 44px; border-radius: 22px; background: {{t.glass}}; backdrop-filter: blur(18px) saturate(180%); border: 1px solid {{t.glassLine}}; color: {{t.ink}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
+    <span style="position: absolute; right: 12px; bottom: 12px; font-size: 13px; font-weight: 600; padding: 3px 8px; border-radius: 10px; background: rgba(0,0,0,0.6); color: #FFFFFF">1 / 4</span>
+  </div>
+  <div style="padding: 14px 16px 0; display: flex; flex-direction: column; gap: 14px">
+    <div style="display: flex; flex-direction: column; gap: 4px">
+      <span style="font-size: 13px; color: {{t.ink2}}">Lot A-0004</span>
+      <h1 style="margin: 0; font-size: 26px; font-weight: 700; line-height: 31px">2023 Ram 1500 Laramie</h1>
+      <div style="font-size: 15px; color: {{t.ink2}}">Truck · Dark Green · 58,993 km · Surrey, BC</div>
+    </div>
+
+    <section aria-label="Auction" style="padding: 14px; border-radius: 14px; background: {{t.card}}; display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; align-items: center; justify-content: space-between">
+        <span style="font-size: 13px; font-weight: 700; padding: 3px 9px; border-radius: 6px; background: {{t.live}}; color: #FFFFFF">● LIVE</span>
+        <span style="font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums">Ends in 12m 40s</span>
+      </div>
+      <div style="display: flex; align-items: baseline; justify-content: space-between">
+        <div style="display: flex; flex-direction: column"><span style="font-size: 13px; color: {{t.ink2}}">Current bid</span><span style="font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums">$34,000</span></div>
+        <span style="font-size: 15px; color: {{t.ink2}}">9 bids · opened at $26,500</span>
+      </div>
+      <div style="display: flex; gap: 10px; align-items: flex-start; padding: 10px; border-radius: 10px; background: {{t.soft}}">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{t.ink2}}" stroke-width="2" aria-hidden="true" style="flex: none; margin-top: 1px"><circle cx="12" cy="12" r="9"></circle></svg>
+        <div style="font-size: 15px; line-height: 20px"><strong>Reserve not met.</strong> <span style="color: {{t.ink2}}">The seller's minimum price hasn't been reached. If bidding ends below it, the seller decides whether to sell.</span></div>
+      </div>
+      <div style="display: flex; justify-content: space-between; font-size: 15px"><span style="color: {{t.ink2}}">Buy now price</span><strong>$51,500</strong></div>
+    </section>
+
+    <section aria-label="Condition" style="padding: 14px; border-radius: 14px; background: {{t.card}}; display: flex; flex-direction: column; gap: 10px">
+      <h2 style="margin: 0; font-size: 20px; font-weight: 700">Condition</h2>
+      <div style="display: flex; align-items: center; gap: 14px">
+        <div style="flex: none; width: 64px; height: 64px; border-radius: 32px; border: 3px solid {{t.accent}}; display: flex; flex-direction: column; align-items: center; justify-content: center"><span style="font-size: 22px; font-weight: 700; line-height: 24px">3.8</span><span style="font-size: 11px; color: {{t.ink2}}">of 5</span></div>
+        <div style="display: flex; flex-direction: column; gap: 6px; flex: 1">
+          <strong style="font-size: 17px">Average</strong>
+          <div aria-hidden="true" style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px"><span style="height: 6px; border-radius: 3px; background: {{t.accent}}"></span><span style="height: 6px; border-radius: 3px; background: {{t.accent}}"></span><span style="height: 6px; border-radius: 3px; background: {{t.accent}}"></span><span style="height: 6px; border-radius: 3px; background: {{t.accent}}"></span><span style="height: 6px; border-radius: 3px; background: {{t.track}}"></span></div>
+          <span style="font-size: 13px; color: {{t.ink2}}">Expected wear for its age and mileage. Check the damage notes below.</span>
+        </div>
+      </div>
+      <p style="margin: 0; font-size: 15px; line-height: 21px">Fair condition overall. Interior has some wear but no major damage. A few exterior blemishes. Drives well.</p>
+      <div style="display: flex; align-items: center; gap: 8px; font-size: 15px; padding-top: 8px; border-top: 1px solid {{t.line}}">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{t.ok}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"></path><path d="M8.5 12l2.5 2.5 4.5-5"></path></svg>
+        <strong>Clean title</strong><span style="color: {{t.ink2}}">No salvage or rebuilt brand</span>
+      </div>
+    </section>
+
+    <section aria-label="Damage notes, 1 item" style="padding: 14px; border-radius: 14px; background: {{t.warnBg}}; border: 1.5px solid {{t.warnLine}}; display: flex; flex-direction: column; gap: 8px">
+      <h2 style="margin: 0; font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 8px">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{t.warn}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"></path><path d="M12 10v5M12 18v.5"></path></svg>
+        Damage notes · 1</h2>
+      <ul style="margin: 0; padding-left: 20px; font-size: 15px; line-height: 22px"><li>Light hail damage on roof</li></ul>
+    </section>
+
+    <section aria-label="Specs" style="padding: 14px; border-radius: 14px; background: {{t.card}}; display: flex; flex-direction: column; gap: 8px">
+      <h2 style="margin: 0; font-size: 20px; font-weight: 700">Specs</h2>
+      <dl style="margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px">
+        <sc-for list="{{specs}}" as="s" hint-placeholder-count="8">
+          <div><dt style="font-size: 13px; color: {{t.ink2}}">{{s.k}}</dt><dd style="margin: 0; font-size: 16px; font-weight: 500">{{s.v}}</dd></div>
+        </sc-for>
+      </dl>
+      <div style="font-size: 13px; color: {{t.ink2}}; padding-top: 6px; border-top: 1px solid {{t.line}}">VIN 73RF5U464EX3GNV9T</div>
+    </section>
+
+    <section aria-label="Seller" style="padding: 14px; border-radius: 14px; background: {{t.card}}; display: flex; align-items: center; gap: 12px">
+      <div aria-hidden="true" style="flex: none; width: 44px; height: 44px; border-radius: 22px; background: {{t.soft}}; display: flex; align-items: center; justify-content: center; font-weight: 700; color: {{t.ink2}}">FV</div>
+      <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 13px; color: {{t.ink2}}">Selling dealership</span><strong style="font-size: 16px">Fraser Valley Auto Group</strong><span style="font-size: 13px; color: {{t.ink2}}">Surrey, British Columbia</span></div>
+    </section>
+  </div>
+
+  <div style="position: absolute; left: 12px; right: 12px; bottom: 26px; padding: 8px; border-radius: 34px; background: {{t.glass}}; backdrop-filter: blur(18px) saturate(180%); border: 1px solid {{t.glassLine}}; box-shadow: 0 8px 24px rgba(0,0,0,0.16); display: flex; gap: 8px; align-items: center">
+    <button style="flex: none; min-height: 52px; padding: 0 16px; border-radius: 26px; border: 0; background: {{t.tabOn}}; color: {{t.ink}}; font: 600 15px -apple-system, Inter, sans-serif; line-height: 18px">Buy now<br>$51,500</button>
+    <a href="BidStates.dc.html" style="flex: 1; min-height: 52px; border-radius: 26px; background: {{t.accent}}; color: {{t.onAccent}}; font: 600 17px -apple-system, Inter, sans-serif; text-decoration: none; display: flex; align-items: center; justify-content: center">Bid $34,100</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":1640}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = this.props.dark ?? false;
+    const t = dark
+      ? { bg: '#000000', card: '#1C1C1E', soft: '#2C2C2E', bar: '#121212', photo: '#2C2C2E', track: '#6E6E73', ink: '#F5F5F7', ink2: '#AEAEB2', ink3: '#8E8E93', line: '#38383A', accent: '#5AA2FF', onAccent: '#000000', live: '#166534', glass: 'rgba(40,40,44,0.62)', glassLine: 'rgba(255,255,255,0.16)', tabOn: 'rgba(255,255,255,0.14)', ok: '#4ADE80', warn: '#FBBF24', warnBg: '#2A1F0A', warnLine: '#7C5A12' }
+      : { bg: '#F2F2F7', card: '#FFFFFF', soft: '#F2F2F7', bar: '#F9F9FB', photo: '#E5E7EB', track: '#8E8E93', ink: '#111827', ink2: '#4B5563', ink3: '#6B7280', line: '#E5E7EB', accent: '#0B5FD3', onAccent: '#FFFFFF', live: '#14532D', glass: 'rgba(255,255,255,0.62)', glassLine: 'rgba(255,255,255,0.85)', tabOn: 'rgba(0,0,0,0.07)', ok: '#15803D', warn: '#92400E', warnBg: '#FFFBEB', warnLine: '#F5C26B' };
+    const specs = [
+      ['Engine', '5.7L HEMI V8'], ['Transmission', 'CVT'], ['Drivetrain', '4WD'], ['Fuel', 'Gasoline'],
+      ['Odometer', '58,993 km'], ['Body', 'Truck'], ['Exterior', 'Dark Green'], ['Interior', 'White']
+    ].map(([k, v]) => ({ k, v }));
+    return { t, specs };
+  }
+}
+</script>
+</body>
+</html>

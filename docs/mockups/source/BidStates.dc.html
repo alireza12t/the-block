@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bid flow states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 2540px; height: 920px; box-sizing: border-box; display: flex; gap: 40px; font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; color: #111827; background: #FFFFFF">
+
+  <div style="width: 390px; display: flex; flex-direction: column; gap: 10px">
+    <div style="font-size: 15px; font-weight: 700; color: #4B5563">A · Bid sheet: pick amount and confirm in one step</div>
+    <div style="height: 844px; border-radius: 28px; overflow: hidden; position: relative; background: #8A8A8F">
+      <div style="position: absolute; left: 8px; right: 8px; bottom: 8px; border-radius: 38px; background: rgba(255,255,255,0.92); backdrop-filter: blur(24px) saturate(180%); border: 1px solid rgba(255,255,255,0.9); box-shadow: 0 10px 30px rgba(0,0,0,0.2); padding: 8px 18px 24px; display: flex; flex-direction: column; gap: 14px">
+        <div style="width: 36px; height: 5px; border-radius: 3px; background: #8E8E93; margin: 0 auto"></div>
+        <div style="display: flex; flex-direction: column; gap: 2px"><h2 style="margin: 0; font-size: 22px; font-weight: 700">Place a bid</h2><span style="font-size: 15px; color: #4B5563">2023 Ram 1500 Laramie · Lot A-0004</span></div>
+        <div style="padding: 12px 14px; border-radius: 16px; background: #F2F2F7; display: flex; flex-direction: column; gap: 6px; font-size: 15px">
+          <div style="display: flex; justify-content: space-between"><span style="color: #4B5563">Current bid</span><strong>$34,000 · 9 bids</strong></div>
+          <div style="display: flex; justify-content: space-between"><span style="color: #4B5563">Time left</span><strong>12m 40s</strong></div>
+          <div style="display: flex; justify-content: space-between"><span style="color: #4B5563">Reserve</span><strong>Not met</strong></div>
+          <div style="display: flex; justify-content: space-between"><span style="color: #4B5563">Title · grade · damage</span><strong>Clean · 3.8 · 1 note</strong></div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px">
+          <button aria-label="Lower bid by 100 dollars" disabled style="flex: none; width: 52px; height: 52px; border-radius: 26px; border: 1.5px solid #8E8E93; background: #FFFFFF; font: 600 24px -apple-system, Inter, sans-serif; color: #6B7280">−</button>
+          <div role="group" aria-label="Your bid, 34,100 dollars. Swipe up or down to change by 100." style="flex: 1; display: flex; flex-direction: column; align-items: center"><span style="font-size: 13px; color: #4B5563">Your bid (CAD)</span><span style="font: 700 36px -apple-system, Inter, sans-serif; font-variant-numeric: tabular-nums">$34,100</span></div>
+          <button aria-label="Raise bid by 100 dollars" style="flex: none; width: 52px; height: 52px; border-radius: 26px; border: 1.5px solid #0B5FD3; background: #FFFFFF; font: 600 24px -apple-system, Inter, sans-serif; color: #0B5FD3">+</button>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+          <button style="height: 44px; border-radius: 22px; border: 1.5px solid #8E8E93; background: #FFFFFF; font: 600 15px -apple-system, Inter, sans-serif; color: #111827">+$100</button>
+          <button style="height: 44px; border-radius: 22px; border: 1.5px solid #8E8E93; background: #FFFFFF; font: 600 15px -apple-system, Inter, sans-serif; color: #111827">+$500</button>
+          <button style="height: 44px; border-radius: 22px; border: 1.5px solid #8E8E93; background: #FFFFFF; font: 600 15px -apple-system, Inter, sans-serif; color: #111827">+$1,000</button>
+        </div>
+        <p style="margin: 0; font-size: 14px; line-height: 20px; color: #4B5563">Minimum $34,100. Bids go up in $100 steps. Bids are binding: if you win, you agree to buy at this price. Fees and transport are extra.</p>
+        <div style="display: flex; gap: 10px">
+          <button style="flex: none; height: 52px; padding: 0 18px; border-radius: 26px; border: 1.5px solid #0B5FD3; background: #FFFFFF; color: #0B5FD3; font: 600 17px -apple-system, Inter, sans-serif">Cancel</button>
+          <button style="flex: 1; height: 52px; border-radius: 26px; border: 0; background: #0B5FD3; color: #FFFFFF; font: 600 17px -apple-system, Inter, sans-serif">Confirm $34,100 bid</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div style="width: 390px; display: flex; flex-direction: column; gap: 10px">
+    <div style="font-size: 15px; font-weight: 700; color: #4B5563">B · You're winning (detail updates)</div>
+    <div style="height: 844px; border-radius: 28px; overflow: hidden; position: relative; background: #F2F2F7">
+      <div style="padding: 70px 16px 0; display: flex; flex-direction: column; gap: 12px">
+        <div role="status" style="display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 14px; background: #0B5FD3; color: #FFFFFF; font-size: 15px">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 12l3 3 5-6"></path></svg>
+          <strong>Bid placed. You're the high bidder.</strong>
+        </div>
+        <section style="padding: 14px; border-radius: 14px; background: #FFFFFF; display: flex; flex-direction: column; gap: 8px">
+          <div style="display: flex; justify-content: space-between"><span style="font-size: 13px; font-weight: 700; padding: 3px 9px; border-radius: 6px; background: #14532D; color: #FFFFFF">● LIVE</span><strong style="font-size: 17px">Ends in 12m 02s</strong></div>
+          <span style="font-size: 13px; color: #4B5563">Current bid</span>
+          <span style="font-size: 32px; font-weight: 700">$34,100</span>
+          <span style="align-self: flex-start; font-size: 13px; font-weight: 700; padding: 3px 9px; border-radius: 6px; background: #0B5FD3; color: #FFFFFF">✓ YOUR BID · 10 bids</span>
+          <span style="font-size: 15px; color: #4B5563">○ Reserve not met</span>
+          <span style="font-size: 14px; color: #4B5563">Nothing to do. If someone outbids you, it shows here and in My bids right away.</span>
+        </section>
+      </div>
+      <div style="position: absolute; left: 12px; right: 12px; bottom: 26px; padding: 8px; border-radius: 34px; background: rgba(255,255,255,0.62); backdrop-filter: blur(18px) saturate(180%); border: 1px solid rgba(255,255,255,0.85); box-shadow: 0 8px 24px rgba(0,0,0,0.16); display: flex">
+        <button style="flex: 1; height: 52px; border-radius: 26px; border: 0; background: rgba(0,0,0,0.07); color: #111827; font: 600 17px -apple-system, Inter, sans-serif">Buy now $51,500</button>
+      </div>
+    </div>
+  </div>
+
+  <div style="width: 390px; display: flex; flex-direction: column; gap: 10px">
+    <div style="font-size: 15px; font-weight: 700; color: #4B5563">C · Outbid by the simulated rival</div>
+    <div style="height: 844px; border-radius: 28px; overflow: hidden; position: relative; background: #F2F2F7">
+      <div style="padding: 70px 16px 0; display: flex; flex-direction: column; gap: 12px">
+        <div role="alert" style="display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: #FFF7ED; border: 1.5px solid #B45309; color: #7C2D12; font-size: 15px; line-height: 20px">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#92400E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 3l10 18H2z"></path><path d="M12 10v5M12 18v.5"></path></svg>
+          <span><strong>You've been outbid.</strong> Another dealer bid $34,200. Your bid was $34,100.</span>
+        </div>
+        <section style="padding: 14px; border-radius: 14px; background: #FFFFFF; display: flex; flex-direction: column; gap: 8px">
+          <div style="display: flex; justify-content: space-between"><span style="font-size: 13px; font-weight: 700; padding: 3px 9px; border-radius: 6px; background: #FBBF24; color: #111827">⧗ ENDING SOON</span><strong style="font-size: 17px">4m 51s</strong></div>
+          <span style="font-size: 13px; color: #4B5563">Current bid</span>
+          <span style="font-size: 32px; font-weight: 700">$34,200</span>
+          <span style="font-size: 15px; color: #4B5563">11 bids · ○ Reserve not met</span>
+        </section>
+      </div>
+      <div style="position: absolute; left: 12px; right: 12px; bottom: 26px; padding: 8px; border-radius: 34px; background: rgba(255,255,255,0.62); backdrop-filter: blur(18px) saturate(180%); border: 1px solid rgba(255,255,255,0.85); box-shadow: 0 8px 24px rgba(0,0,0,0.16); display: flex; gap: 8px">
+        <button style="flex: none; height: 52px; padding: 0 16px; border-radius: 26px; border: 0; background: rgba(0,0,0,0.07); color: #111827; font: 600 15px -apple-system, Inter, sans-serif">Buy now</button>
+        <button style="flex: 1; height: 52px; border-radius: 26px; border: 0; background: #0B5FD3; color: #FFFFFF; font: 600 17px -apple-system, Inter, sans-serif">Bid $34,300</button>
+      </div>
+    </div>
+  </div>
+
+  <div style="width: 390px; display: flex; flex-direction: column; gap: 10px">
+    <div style="font-size: 15px; font-weight: 700; color: #4B5563">D · Ended (every outcome)</div>
+    <div style="height: 844px; border-radius: 28px; overflow: hidden; background: #F2F2F7; padding: 56px 16px 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px">
+      <sc-for list="{{ended}}" as="e" hint-placeholder-count="5">
+        <section style="padding: 12px 14px; border-radius: 14px; background: #FFFFFF; display: flex; flex-direction: column; gap: 4px">
+          <span style="align-self: flex-start; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: {{e.pillBg}}; border: 1.5px solid {{e.pillLine}}; color: {{e.pillInk}}">{{e.pill}}</span>
+          <strong style="font-size: 16px; color: {{e.ink}}">{{e.head}}</strong>
+          <span style="font-size: 14px; color: #4B5563; line-height: 19px">{{e.body}}</span>
+        </section>
+      </sc-for>
+    </div>
+  </div>
+
+  <div style="width: 390px; display: flex; flex-direction: column; gap: 10px">
+    <div style="font-size: 15px; font-weight: 700; color: #4B5563">E · When bidding isn't possible</div>
+    <div style="height: 844px; border-radius: 28px; overflow: hidden; background: #F2F2F7; padding: 70px 16px 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px">
+      <section role="alert" style="padding: 14px; border-radius: 14px; background: #FFFFFF; border: 1.5px solid #374151; display: flex; flex-direction: column; gap: 6px">
+        <strong style="font-size: 16px">⚑ Auction ended</strong>
+        <span style="font-size: 15px; line-height: 20px; color: #4B5563">It closed while the bid sheet was open. Your bid was not placed.</span>
+      </section>
+      <section style="padding: 14px; border-radius: 14px; background: #FFFFFF; display: flex; flex-direction: column; gap: 6px">
+        <strong style="font-size: 16px">◷ Not open yet</strong>
+        <span style="font-size: 15px; line-height: 20px; color: #4B5563">Bidding opens in 2h 30m. The button reads "Opens in 2h 30m" and is off until then.</span>
+      </section>
+      <section style="padding: 14px; border-radius: 14px; background: #FFFFFF; display: flex; flex-direction: column; gap: 8px">
+        <strong style="font-size: 16px">Nothing live right now</strong>
+        <span style="font-size: 15px; line-height: 20px; color: #4B5563">Auction times are shifted to when you open the app. Reset to start fresh: it re-times every auction and clears your bids.</span>
+        <button style="align-self: flex-start; height: 44px; padding: 0 18px; border-radius: 22px; border: 0; background: #0B5FD3; color: #FFFFFF; font: 600 16px -apple-system, Inter, sans-serif">Reset demo auctions</button>
+      </section>
+    </div>
+  </div>
+
+  <div style="width: 390px; display: flex; flex-direction: column; gap: 10px">
+    <div style="font-size: 15px; font-weight: 700; color: #4B5563">F · Buy now confirm</div>
+    <div style="height: 844px; border-radius: 28px; overflow: hidden; position: relative; background: #8A8A8F">
+      <div style="position: absolute; left: 8px; right: 8px; bottom: 8px; border-radius: 38px; background: rgba(255,255,255,0.92); backdrop-filter: blur(24px) saturate(180%); border: 1px solid rgba(255,255,255,0.9); box-shadow: 0 10px 30px rgba(0,0,0,0.2); padding: 8px 18px 24px; display: flex; flex-direction: column; gap: 14px">
+        <div style="width: 36px; height: 5px; border-radius: 3px; background: #8E8E93; margin: 0 auto"></div>
+        <h2 style="margin: 0; font-size: 22px; font-weight: 700">Buy it now for $51,500?</h2>
+        <div style="padding: 12px 14px; border-radius: 16px; background: #F2F2F7; display: flex; flex-direction: column; gap: 6px; font-size: 15px">
+          <div style="display: flex; justify-content: space-between"><span style="color: #4B5563">Vehicle</span><strong>2023 Ram 1500 Laramie</strong></div>
+          <div style="display: flex; justify-content: space-between"><span style="color: #4B5563">Price</span><strong style="font-size: 22px">$51,500 CAD</strong></div>
+          <div style="display: flex; justify-content: space-between"><span style="color: #4B5563">Current bid</span><strong>$34,000</strong></div>
+        </div>
+        <p style="margin: 0; font-size: 14px; line-height: 20px; color: #4B5563">This ends the auction now and you buy the car at this price. Fees and transport are extra.</p>
+        <div style="display: flex; gap: 10px">
+          <button style="flex: none; height: 52px; padding: 0 18px; border-radius: 26px; border: 1.5px solid #0B5FD3; background: #FFFFFF; color: #0B5FD3; font: 600 17px -apple-system, Inter, sans-serif">Cancel</button>
+          <button style="flex: 1; height: 52px; border-radius: 26px; border: 0; background: #0B5FD3; color: #FFFFFF; font: 600 17px -apple-system, Inter, sans-serif">Buy for $51,500</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2540,"height":920}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const out = { pill: '⚑ ENDED', pillBg: '#FFFFFF', pillLine: '#374151', pillInk: '#374151' };
+    const ended = [
+      { ...out, head: '✓ You won at $12,600', ink: '#0B5FD3', body: '2019 Chevrolet Equinox LS. No reserve, so the highest bid wins.' },
+      { ...out, head: 'You were high bidder, reserve not met', ink: '#111827', body: 'Your $34,100 was the top bid. Below the reserve, so the sale is up to the seller.' },
+      { ...out, head: 'Sold to another buyer at $34,200', ink: '#111827', body: 'You were outbid before it closed.' },
+      { ...out, head: 'Ended with no bids', ink: '#111827', body: 'Nobody bid on this one. 112 of the 200 cars start with no bids.' },
+      { pill: '✓ BOUGHT', pillBg: '#0B5FD3', pillLine: '#0B5FD3', pillInk: '#FFFFFF', head: 'Bought now at $51,500', ink: '#111827', body: 'You used Buy now, so bidding closed for everyone.' }
+    ];
+    return { ended };
+  }
+}
+</script>
+</body>
+</html>

@@ -19,3 +19,7 @@ Working log, filled in as we go. Times are UTC.
 | 18:10 | Alireza: use Liquid Glass; asked what else was missed; iOS 18 minimum with newer features gated; wants SF Symbols animations | Alireza | Mockups moved to Liquid Glass, design checklist written, decision 12 |
 | 18:12 | Second cold review of mockups, plan and checklist | Reviewer (Fable) | Failed again: stale demo after a day, missing ended outcomes, watch heart with no list, three status models, two search models, glass holding text, three taps to bid, rival on timers, scope 8+ hours vs 3 to 4 |
 | 18:15 | Fix pass | Lead (Opus) | Decisions 5, 6, 10, 13 to 16. One scripted edit deleted most of the iPad/Mac board by mistake; restored from the canvas history |
+| 18:19 | Alireza approves the mockups and accepts going past 3 to 4 hours for quality | Alireza | |
+| 18:20 | Architecture and first task list (9 tasks) | Lead (Opus) | |
+| 18:21 | Cold plan review, a different model from the planner | Reviewer (Fable) | 8 must-fix items: auction length vs re-anchor, rival with no ceiling on 45 lots, unstable hash, JSON location vs package tests, project file conflicts, Xcode 26 claim unverified, task 2 and 3 overlap, shell too late. Measured the data and the toolchain |
+| 18:25 | Fix pass, 11 tasks | Lead (Opus) | Decisions 17 to 19 |

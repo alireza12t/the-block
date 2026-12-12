@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>iPad and Mac split view</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; display: flex; font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; color: #111827; background: #FFFFFF; border-radius: 12px; overflow: hidden; border: 1px solid #D1D5DB">
+  <aside aria-label="Filters" style="flex: none; width: 230px; background: #F2F2F7; border-right: 1px solid #D1D5DB; padding: 20px 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px">
+    <strong style="font-size: 20px">The Block</strong>
+    <nav style="display: flex; flex-direction: column; gap: 2px; font-size: 15px">
+      <a href="#" aria-current="page" style="padding: 8px 10px; border-radius: 8px; background: #0B5FD3; color: #FFFFFF; text-decoration: none; font-weight: 600">Inventory · 200</a>
+      <a href="#" style="padding: 8px 10px; border-radius: 8px; color: #111827; text-decoration: none">My bids · 1 needs attention</a>
+    </nav>
+    <div style="font-size: 12px; font-weight: 600; color: #4B5563; text-transform: uppercase">Auction</div>
+    <div role="radiogroup" aria-label="Auction status" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 2px; border-radius: 8px; background: #E3E3E8; font-size: 13px">
+      <button role="radio" aria-checked="true" style="height: 30px; border: 0; border-radius: 6px; background: #FFFFFF; font-weight: 600">Live</button><button role="radio" aria-checked="false" style="height: 30px; border: 0; border-radius: 6px; background: transparent">Upcoming</button><button role="radio" aria-checked="false" style="height: 30px; border: 0; border-radius: 6px; background: transparent">Ended</button>
+    </div>
+    <div style="font-size: 12px; font-weight: 600; color: #4B5563; text-transform: uppercase">Title</div>
+    <div style="display: flex; flex-direction: column; gap: 6px; font-size: 15px">
+      <label style="display: flex; gap: 8px; align-items: center"><input type="checkbox"> Clean only</label>
+    </div>
+    <div style="font-size: 12px; font-weight: 600; color: #4B5563; text-transform: uppercase">Body style, buy now</div>
+    <span style="font-size: 13px; color: #4B5563">Same few filters as the phone sheet, shown inline here.</span>
+    <div style="margin-top: auto; font-size: 12px; line-height: 18px; color: #4B5563">Mac shortcuts<br>⌘F search · Return opens bid<br>↑ ↓ move through results<br>The bid sheet opens as a centered sheet on Mac and iPad</div>
+  </aside>
+  <section aria-label="Results" style="flex: none; width: 400px; border-right: 1px solid #D1D5DB; display: flex; flex-direction: column; background: #F9F9FB">
+    <div style="padding: 16px; display: flex; flex-direction: column; gap: 10px">
+      <label style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; border-radius: 8px; background: #E3E3E8; color: #4B5563"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><input placeholder="Make, model, VIN or lot" aria-label="Search inventory" style="flex: 1; border: 0; background: transparent; font: 15px -apple-system, Inter, sans-serif; outline: none"></label>
+      <span style="font-size: 13px; color: #4B5563">Live now · Ending soonest</span>
+    </div>
+    <div style="flex: 1; overflow: hidden; display: flex; flex-direction: column">
+      <sc-for list="{{rows}}" as="r" hint-placeholder-count="6">
+        <div style="display: flex; gap: 10px; padding: 10px 16px; background: {{r.bg}}; color: {{r.ink}}; border-bottom: 1px solid #E5E7EB">
+          <div style="flex: none; width: 80px; height: 60px; border-radius: 6px; background: {{r.thumb}}"></div>
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0">
+            <strong style="font-size: 15px">{{r.title}}</strong>
+            <span style="font-size: 13px; color: {{r.ink2}}">{{r.meta}}</span>
+            <span style="font-size: 12px; font-weight: 600; color: {{r.ink2}}">{{r.status}}</span>
+            <div style="display: flex; justify-content: space-between; font-size: 14px"><strong>{{r.price}}</strong><span style="color: {{r.ink2}}">{{r.time}}</span></div>
+          </div>
+        </div>
+      </sc-for>
+    </div>
+  </section>
+  <main style="flex: 1; min-width: 0; padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; overflow: hidden">
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px">
+      <div style="height: 230px; border-radius: 12px; background: #E5E7EB; display: flex; align-items: center; justify-content: center; color: #4B5563; font-size: 13px">Loading photo 1 of 4</div>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <span style="font-size: 13px; color: #4B5563">Lot A-0004 · VIN 73RF5U464EX3GNV9T</span>
+        <h1 style="margin: 0; font-size: 26px; line-height: 30px">2023 Ram 1500 Laramie</h1>
+        <div style="display: flex; gap: 8px; align-items: center"><span style="font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 6px; background: #14532D; color: #FFFFFF">● LIVE</span><strong>Ends in 12m 40s</strong></div>
+        <span style="font-size: 13px; color: #4B5563">Current bid · 9 bids</span>
+        <span style="font-size: 30px; font-weight: 700">$34,000</span>
+        <span style="font-size: 14px; color: #4B5563">○ Reserve not met · Buy now $51,500</span>
+        <div style="display: flex; gap: 10px; margin-top: 4px">
+          <button style="height: 44px; padding: 0 16px; border-radius: 22px; border: 0; background: #0B5FD3; color: #FFFFFF; font: 600 15px -apple-system, Inter, sans-serif">Bid $34,100</button>
+          <button style="height: 44px; padding: 0 16px; border-radius: 22px; border: 1.5px solid #0B5FD3; background: #FFFFFF; color: #0B5FD3; font: 600 15px -apple-system, Inter, sans-serif">Buy now</button>
+        </div>
+      </div>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px">
+      <section style="padding: 14px; border-radius: 12px; background: #F2F2F7; display: flex; flex-direction: column; gap: 6px"><h2 style="margin: 0; font-size: 17px">Condition · 3.8 Average</h2><span style="font-size: 14px; line-height: 20px">Fair condition overall. Interior has some wear but no major damage. A few exterior blemishes. Drives well.</span><strong style="font-size: 14px">Clean title</strong></section>
+      <section style="padding: 14px; border-radius: 12px; background: #FFFBEB; border: 1.5px solid #F5C26B; display: flex; flex-direction: column; gap: 6px"><h2 style="margin: 0; font-size: 17px">⚠ Damage notes · 1</h2><span style="font-size: 14px">Light hail damage on roof</span></section>
+    </div>
+    <section style="padding: 14px; border-radius: 12px; background: #F2F2F7; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; font-size: 14px">
+      <div><div style="color: #4B5563; font-size: 12px">Engine</div>5.7L HEMI V8</div><div><div style="color: #4B5563; font-size: 12px">Drivetrain</div>4WD</div><div><div style="color: #4B5563; font-size: 12px">Odometer</div>58,993 km</div><div><div style="color: #4B5563; font-size: 12px">Seller</div>Fraser Valley Auto Group, Surrey BC</div>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const rows = [
+      ['2016 Jeep Wrangler Sahara', 'Lot A-0036 · 246,033 km · Vaughan, ON', '$12,000', '⧗ 3m 12s', '⧗ Ending soon · Grade 2.0 Below avg. · ✓ Reserve met', false],
+      ['2023 Ram 1500 Laramie', 'Lot A-0004 · 58,993 km · Surrey, BC', '$34,000', '12m 40s', '● Live · Grade 3.8 Average · ○ Reserve not met', true],
+      ['2025 Mazda CX-5 Turbo', 'Lot A-0001 · 24,534 km · Mississauga, ON', '$21,000', '1h 05m', '● Live · Grade 4.0 Good · ○ Reserve not met', false],
+      ['2019 Chevrolet Equinox LS', 'Lot A-0002 · 126,793 km · London, ON', '$12,500', '2h 14m', '● Live · Grade 2.7 Below avg. · No reserve', false],
+      ['2021 BMW 3 Series 330i xDrive', 'Lot A-0006 · 69,042 km · Kelowna, BC', '$10,500', '2h 40m', '● Live · Grade 1.7 Heavy damage · ⚠ Salvage', false]
+    ].map(([title, meta, price, time, status, on]) => ({ title, meta, price, time, status,
+      bg: on ? '#0B5FD3' : 'transparent', ink: on ? '#FFFFFF' : '#111827', ink2: on ? '#FFFFFF' : '#4B5563', thumb: on ? '#3B7FE0' : '#E5E7EB' }));
+    return { rows };
+  }
+}
+</script>
+</body>
+</html>
