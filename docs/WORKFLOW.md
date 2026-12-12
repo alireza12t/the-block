@@ -26,3 +26,21 @@ Working log, filled in as we go. Times are UTC.
 | 18:36 | Alireza asks for onboarding plus a Settings toggle to balance older and younger dealers. New board 5 on the canvas, plan and tasks 7 and 10 updated | Alireza, Lead (Opus) | Lead first argued for no mode switch; Alireza chose onboarding + toggle |
 | 18:44 | Alireza approves the plan and asks for a realistic simulated network (variable delays, failures, loading and error states). Folded into tasks 5, 7, 9 and 10. Phase 2 starts | Alireza, Lead (Opus) | |
 | 18:47 | Plan merged to main. Task 1 (scaffold and CI) started in its own worktree | Builder (Sonnet) | |
+
+## Models and effort per job
+
+Effort was left at each model's default until 18:57, when Alireza asked about it. From task 2 on it's set per job.
+
+| Job | Model | Effort |
+|---|---|---|
+| Lead (plan, delegate, review, merge) | Opus | default |
+| Research, competitor screenshots | Sonnet | default |
+| UI/UX reviews, cold plan review, final code review | Fable | default (high for the final review) |
+| Task 1 scaffold and CI | Sonnet | default |
+| Tasks 2, 3, 4 (time, bid rules, rival) and task 5's network rules | Opus | high |
+| Feature tasks 5 to 10 | Sonnet | medium |
+| PR reviewers | Sonnet, Opus for tasks 3, 4, 5, 9 | high |
+| Screenshot sorting, mechanical docs | Haiku | low |
+| QA and the first-time dealer usability pass | Sonnet | medium |
+
+Rule from the brief: if a cheap model fails review twice, move up one model and log it here.
