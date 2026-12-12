@@ -24,6 +24,8 @@ final class BidFlowUITests: XCTestCase {
         app.launchArguments = [
             "-skipOnboarding", "-networkProfile", "fast", "-rival", "off", "-resetLedger", "-fixedNow", "2026-12-12T15:00:00Z",
         ]
+        // Hold "Placing bid…" long enough for the test to look at it. The app's own hold is 600 ms.
+        app.launchEnvironment["THEBLOCK_SENDING_HOLD_MS"] = "3000"
         app.launch()
 
         XCTAssertTrue(app.descendants(matching: .any)["inventory.list"].waitForExistence(timeout: 15))
@@ -48,17 +50,19 @@ final class BidFlowUITests: XCTestCase {
         try audit(app)
 
         app.buttons["bid.raise"].tap()
-        XCTAssertNotEqual(confirm.label, minimumLabel, "One step up changes the amount on the button")
+        let amountChanged = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", minimumLabel), object: confirm)
+        XCTAssertEqual(XCTWaiter().wait(for: [amountChanged], timeout: 5), .completed, "One step up changes the amount on the button")
 
         confirm.tap()
-        // The button stays on "Placing bid…" for at least half a second, so a few quick looks are enough.
-        let sawPlacing = (0..<6).contains { _ in confirm.exists && confirm.label.contains("Placing bid") }
-        XCTAssertTrue(sawPlacing, "The confirm button should read Placing bid… while the request is out")
+        XCTAssertTrue(confirm.label.contains("Placing bid"), "The confirm button should read Placing bid… while the request is out, not \(confirm.label)")
+        XCTAssertFalse(app.buttons["bid.raise"].isEnabled, "The amount is locked while the bid is out")
 
         let banner = app.staticTexts["bid.banner.message"]
         XCTAssertTrue(banner.waitForExistence(timeout: 10), "A result banner should appear on the detail screen")
         XCTAssertTrue(banner.label.hasPrefix("Bid placed. You're winning at"), "Banner reads \(banner.label)")
-        XCTAssertFalse(app.buttons["bid.confirm"].exists, "The sheet should have closed")
+        // The banner is set a moment before the sheet's dismiss animation ends.
+        let sheetClosed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.buttons["bid.confirm"])
+        XCTAssertEqual(XCTWaiter().wait(for: [sheetClosed], timeout: 5), .completed, "The sheet should have closed")
 
         let reason = app.staticTexts["detail.bar.reason"]
         XCTAssertTrue(reason.waitForExistence(timeout: 5))

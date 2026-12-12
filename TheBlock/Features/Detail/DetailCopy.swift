@@ -217,12 +217,12 @@ struct BidBarModel: Equatable {
     var canBuyNow: Bool
     /// Why the bid button is off, in words. Nil when it works or the label says it (opens in ...).
     var reason: String?
-    /// Whether the bar announces `reason` to VoiceOver when it appears. "Still sending" and "You're
-    /// winning" are off: the bid sheet and the result banner already announce those moments.
+    /// Whether the bar announces `reason` to VoiceOver when it appears. Off for "still sending" (the
+    /// bid sheet announces that) and for "You're winning" while the result banner is up (it says so).
     var announcesReason = true
 
     /// Nil on ended lots: no bar at all.
-    static func make(state: LotState, isOnline: Bool, requestInFlight: Bool) -> BidBarModel? {
+    static func make(state: LotState, isOnline: Bool, requestInFlight: Bool, resultBannerShowing: Bool = false) -> BidBarModel? {
         switch state.phase {
         case .ended:
             return nil
@@ -246,7 +246,7 @@ struct BidBarModel: Equatable {
                 primary: .bid(minimum), canBid: reason == nil, buyNowPrice: buyNow,
                 canBuyNow: buyNow != nil && isOnline && !requestInFlight,
                 reason: reason,
-                announcesReason: isOnline && !requestInFlight && state.leader != .buyer
+                announcesReason: !requestInFlight && !(state.leader == .buyer && resultBannerShowing)
             )
         }
     }

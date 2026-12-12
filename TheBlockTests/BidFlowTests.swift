@@ -269,4 +269,33 @@ struct BidFlowTests {
         #expect(flow.selectedAmount == nil)
         #expect(flow.failure == nil)
     }
+
+    @Test func theLotStaysHeldUntilTheSheetIsGone() async throws {
+        let world = StoreWorld()
+        let store = await loadedStore(world)
+        let flow = BidFlow(minimumSendingTime: .zero)
+        flow.sheetAppeared()
+        let lot = try #require(store.liveLot())
+        let before = store.state(for: lot)
+
+        let close = await flow.submit(.bid(amount: before.minimumNextBid), vehicleID: lot.id, store: store)
+
+        #expect(close)
+        // The sheet keeps drawing the lot as it was when sent, not the one where the buyer now leads.
+        #expect(flow.heldState == before)
+        #expect(store.state(for: lot).leader == .buyer)
+        flow.sheetDisappeared()
+        #expect(flow.heldState == nil)
+    }
+
+    @Test func aFailureLetsGoOfTheHeldLotSoTheSheetShowsTheTruth() async throws {
+        let world = StoreWorld()
+        let store = await loadedStore(world, error: .timedOut)
+        let flow = BidFlow(minimumSendingTime: .zero)
+        flow.sheetAppeared()
+        let lot = try #require(store.liveLot())
+        let close = await flow.submit(.bid(amount: store.state(for: lot).minimumNextBid), vehicleID: lot.id, store: store)
+        #expect(!close)
+        #expect(flow.heldState == nil)
+    }
 }

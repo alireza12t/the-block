@@ -11,9 +11,10 @@ struct BidResultBanner: Identifiable, Equatable {
     /// For a placed bid: the amount. The banner says "You're winning", so it goes away once that stops being true.
     let bidAmount: Int?
 
-    /// Whether the lot has moved on since this banner was made (the rival outbid the buyer).
+    /// Whether the lot has moved on since this banner was made: the rival outbid the buyer, or the auction ended.
     func isStale(for state: LotState) -> Bool {
         guard let bidAmount else { return false }
+        guard case .live = state.phase else { return true }
         return !(state.leader == .buyer && state.currentBid == bidAmount)
     }
 }
