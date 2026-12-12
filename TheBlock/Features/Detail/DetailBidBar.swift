@@ -18,8 +18,9 @@ struct DetailBidBar: View {
                     .padding(.vertical, 8)
                     .background(BlockColor.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(BlockColor.hairline) }
-                    .onAppear { AccessibilityNotification.Announcement(reason).post() }
-                    .onChange(of: reason) { _, new in AccessibilityNotification.Announcement(new).post() }
+                    .accessibilityIdentifier("detail.bar.reason")
+                    .onAppear { announce(reason) }
+                    .onChange(of: reason) { _, new in announce(new) }
             }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { buyNowButton.fixedSize(horizontal: true, vertical: false); bidButton }
@@ -37,6 +38,10 @@ struct DetailBidBar: View {
         .padding(.top, 4)
     }
 
+    private func announce(_ reason: String) {
+        if model.announcesReason { AccessibilityNotification.Announcement(reason).post() }
+    }
+
     @ViewBuilder private var buyNowButton: some View {
         if let price = model.buyNowPrice {
             Button("Buy now", action: onBuyNow)
@@ -44,6 +49,7 @@ struct DetailBidBar: View {
                 .disabled(!model.canBuyNow)
                 .accessibilityLabel("Buy now for \(AuctionFormat.price(price))")
                 .accessibilityInputLabels(["Buy now"])
+                .accessibilityIdentifier("detail.buyNow")
         }
     }
 
@@ -55,6 +61,7 @@ struct DetailBidBar: View {
                 .disabled(!model.canBid)
                 .accessibilityLabel("Place a bid of \(AuctionFormat.price(amount))")
                 .accessibilityInputLabels(["Bid", "Place bid"])
+                .accessibilityIdentifier("detail.bid")
         case .opensAt(let date):
             OpensInButton(date: date)
         }

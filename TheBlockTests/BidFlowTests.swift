@@ -1,0 +1,272 @@
+import AuctionKit
+import Foundation
+import Testing
+@testable import TheBlock
+
+/// Replies to every request with the same error, after any gate.
+private struct RejectingService: AuctionService {
+    let error: AuctionServiceError
+
+    func loadInventory() async throws -> [Vehicle] { try VehicleLoader.loadBundled() }
+    func placeBid(vehicleID: String, amount: Int) async throws -> BidReceipt { throw error }
+    func buyNow(vehicleID: String) async throws -> BidReceipt { throw error }
+}
+
+/// Lets the world move on by `delay` seconds, then hands the request to the ledger at that moment.
+private struct SlowService: AuctionService {
+    let dependencies: AuctionStore.ServiceDependencies
+    let clock: ManualClock
+    let delay: TimeInterval
+
+    func loadInventory() async throws -> [Vehicle] { try VehicleLoader.loadBundled() }
+
+    func placeBid(vehicleID: String, amount: Int) async throws -> BidReceipt {
+        try await send(.bid(amount: amount), vehicleID: vehicleID)
+    }
+
+    func buyNow(vehicleID: String) async throws -> BidReceipt {
+        try await send(.buyNow, vehicleID: vehicleID)
+    }
+
+    private func send(_ request: BidRequest, vehicleID: String) async throws -> BidReceipt {
+        clock.advance(by: delay)
+        switch await dependencies.ledger.receive(request, vehicleID: vehicleID, at: clock.now) {
+        case .success(let receipt): return receipt
+        case .failure(let error): throw error
+        }
+    }
+}
+
+@MainActor
+struct BidFlowTests {
+    private func loadedStore(_ world: StoreWorld, rival: Bool = false, error: AuctionServiceError? = nil) async -> AuctionStore {
+        let store = world.makeStore(rival: rival) { dependencies in
+            if let error { return RejectingService(error: error) }
+            return SimulatedAuctionService(
+                inventory: { try VehicleLoader.loadBundled() }, ledger: dependencies.ledger, clock: dependencies.clock,
+                profile: dependencies.profile, isOnline: dependencies.isOnline
+            )
+        }
+        await store.load()
+        return store
+    }
+
+    private func buyNowLot(_ store: AuctionStore) -> Vehicle? {
+        store.vehicles.first { vehicle in
+            let state = store.state(for: vehicle)
+            return state.buyNowAvailable && state.leader != .buyer
+        }
+    }
+
+    @Test func aPlacedBidClosesTheSheetAndLeavesABanner() async throws {
+        let world = StoreWorld()
+        let store = await loadedStore(world)
+        let flow = BidFlow(minimumSendingTime: .zero)
+        flow.sheetAppeared()
+        let lot = try #require(store.liveLot())
+        let minimum = store.state(for: lot).minimumNextBid
+
+        let close = await flow.submit(.bid(amount: minimum), vehicleID: lot.id, store: store)
+
+        #expect(close)
+        #expect(flow.failure == nil)
+        #expect(flow.banner?.kind == .success)
+        #expect(flow.banner?.message.hasPrefix("Bid placed. You're winning at") == true)
+        #expect(store.state(for: lot).leader == .buyer)
+        #expect(!flow.isSubmitting)
+    }
+
+    @Test func aNetworkFailureStaysOnTheSheetWithTryAgainAndPlacesNothing() async throws {
+        let world = StoreWorld()
+        let store = await loadedStore(world, error: .serverUnavailable)
+        let flow = BidFlow(minimumSendingTime: .zero)
+        flow.sheetAppeared()
+        let lot = try #require(store.liveLot())
+        let minimum = store.state(for: lot).minimumNextBid
+        let before = store.ledger
+
+        let close = await flow.submit(.bid(amount: minimum), vehicleID: lot.id, store: store)
+
+        #expect(!close)
+        #expect(flow.failure?.canRetry == true)
+        #expect(flow.failure?.message == "Couldn't reach the auction. Your bid wasn't placed.")
+        #expect(flow.banner == nil)
+        #expect(store.ledger == before)
+    }
+
+    @Test func tryAgainSendsTheSameAmountAndClearsTheFailure() async throws {
+        let world = StoreWorld()
+        let store = await loadedStore(world, error: .timedOut)
+        let flow = BidFlow(minimumSendingTime: .zero)
+        flow.sheetAppeared()
+        let lot = try #require(store.liveLot())
+        let amount = store.state(for: lot).minimumNextBid
+        _ = await flow.submit(.bid(amount: amount), vehicleID: lot.id, store: store)
+        let first = try #require(flow.failure)
+
+        _ = await flow.submit(.bid(amount: amount), vehicleID: lot.id, store: store)
+
+        #expect(flow.failure?.canRetry == true)
+        #expect(flow.failure?.id != first.id)
+    }
+
+    @Test func tryAgainWithADifferentAmountAsksFirstInsteadOfSending() async throws {
+        let world = StoreWorld()
+        let store = await loadedStore(world, error: .serverUnavailable)
+        let flow = BidFlow(minimumSendingTime: .zero)
+        flow.sheetAppeared()
+        let lot = try #require(store.liveLot())
+        let minimum = store.state(for: lot).minimumNextBid
+        _ = await flow.submit(.bid(amount: minimum), vehicleID: lot.id, store: store)
+        #expect(flow.failure?.canRetry == true)
+
+        let close = await flow.submit(.bid(amount: minimum + 100), vehicleID: lot.id, store: store)
+
+        #expect(!close)
+        #expect(flow.failure?.canRetry == false)
+        #expect(flow.failure?.message.hasPrefix("The amount changed to") == true)
+    }
+
+    @Test func beingBeatenToItMovesBackToTheNewMinimum() async throws {
+        let world = StoreWorld()
+        let store = await loadedStore(world, error: .bidRejected(.belowMinimum(minimum: 99_900)))
+        let flow = BidFlow(minimumSendingTime: .zero)
+        flow.sheetAppeared()
+        let lot = try #require(store.liveLot())
+        flow.select(store.state(for: lot).minimumNextBid + 500)
+
+        let close = await flow.submit(.bid(amount: store.state(for: lot).minimumNextBid + 500), vehicleID: lot.id, store: store)
+
+        #expect(!close)
+        #expect(flow.selectedAmount == nil)
+        #expect(flow.failure?.canRetry == false)
+        #expect(flow.failure?.message.contains("99,900") == true)
+    }
+
+    @Test func aBidThatArrivesAfterTheEndClosesWithAMessage() async throws {
+        let world = StoreWorld()
+        let clock = world.clock
+        let store = world.makeStore { SlowService(dependencies: $0, clock: clock, delay: 2) }
+        await store.load()
+        let flow = BidFlow(minimumSendingTime: .zero)
+        flow.sheetAppeared()
+        let lot = try #require(store.liveLot())
+        let endsAt = try #require(store.windows[lot.id]).endsAt
+        clock.set(endsAt.addingTimeInterval(-1))
+        store.tick()
+        let amount = store.state(for: lot).minimumNextBid
+
+        let close = await flow.submit(.bid(amount: amount), vehicleID: lot.id, store: store)
+
+        #expect(close)
+        #expect(flow.banner?.kind == .problem)
+        #expect(flow.banner?.message == "The auction ended before your bid arrived. Your bid wasn't placed.")
+        #expect(flow.failure == nil)
+    }
+
+    @Test func aFailureWithNoSheetOpenBecomesABanner() async throws {
+        let world = StoreWorld()
+        let store = await loadedStore(world, error: .serverUnavailable)
+        let flow = BidFlow(minimumSendingTime: .zero)
+        flow.sheetAppeared()
+        flow.sheetDisappeared()
+        let lot = try #require(store.liveLot())
+
+        let close = await flow.submit(.bid(amount: store.state(for: lot).minimumNextBid), vehicleID: lot.id, store: store)
+
+        #expect(close)
+        #expect(flow.banner?.kind == .problem)
+        #expect(flow.failure == nil)
+    }
+
+    @Test func buyNowEndsTheAuctionAndLeavesABanner() async throws {
+        let world = StoreWorld()
+        let store = await loadedStore(world)
+        let lot = try #require(buyNowLot(store))
+        let flow = BidFlow(minimumSendingTime: .zero)
+        flow.sheetAppeared()
+
+        let close = await flow.submit(.buyNow, vehicleID: lot.id, store: store)
+
+        #expect(close)
+        #expect(flow.banner?.message.hasPrefix("You bought it for") == true)
+        #expect(store.state(for: lot).outcome == .wonByBuyNow)
+    }
+
+    @Test func aBuyNowFailureCanBeRetried() async throws {
+        let world = StoreWorld()
+        let store = await loadedStore(world, error: .offline)
+        let lot = try #require(buyNowLot(store))
+        let flow = BidFlow(minimumSendingTime: .zero)
+        flow.sheetAppeared()
+
+        let close = await flow.submit(.buyNow, vehicleID: lot.id, store: store)
+
+        #expect(!close)
+        #expect(flow.failure?.request == .buyNow)
+        #expect(flow.failure?.canRetry == true)
+        #expect(flow.failure?.message == "You're offline. Your purchase wasn't placed.")
+    }
+
+    @Test func theWinningBannerClearsWhenTheRivalOutbids() async throws {
+        let world = StoreWorld()
+        let store = await loadedStore(world, rival: true)
+        let lot = try #require(store.liveLot(rivalAnswers: true))
+        let flow = BidFlow(minimumSendingTime: .zero)
+        flow.sheetAppeared()
+        let minimum = store.state(for: lot).minimumNextBid
+        _ = await flow.submit(.bid(amount: minimum), vehicleID: lot.id, store: store)
+        #expect(flow.banner != nil)
+        flow.reconcile(with: store.state(for: lot))
+        #expect(flow.banner != nil)
+
+        world.clock.advance(by: 11)
+        store.tick()
+        flow.reconcile(with: store.state(for: lot))
+
+        #expect(store.state(for: lot).leader == .otherDealer)
+        #expect(flow.banner == nil)
+    }
+
+    @Test func aProblemBannerStaysWhenTheLotMoves() async throws {
+        let world = StoreWorld()
+        let store = await loadedStore(world)
+        let lot = try #require(store.liveLot())
+        let flow = BidFlow(minimumSendingTime: .zero)
+        flow.sheetAppeared()
+        flow.sheetDisappeared()
+        let failing = await loadedStore(StoreWorld(), error: .unknownVehicle)
+        let failingLot = try #require(failing.liveLot())
+        _ = await flow.submit(.bid(amount: 1), vehicleID: failingLot.id, store: failing)
+        #expect(flow.banner?.kind == .problem)
+        flow.reconcile(with: store.state(for: lot))
+        #expect(flow.banner != nil)
+    }
+
+    @Test func pickingAnAmountClearsTheFailure() async throws {
+        let world = StoreWorld()
+        let store = await loadedStore(world, error: .timedOut)
+        let flow = BidFlow(minimumSendingTime: .zero)
+        flow.sheetAppeared()
+        let lot = try #require(store.liveLot())
+        _ = await flow.submit(.bid(amount: store.state(for: lot).minimumNextBid), vehicleID: lot.id, store: store)
+        #expect(flow.failure != nil)
+        flow.select(50_000)
+        #expect(flow.failure == nil)
+        #expect(flow.selectedAmount == 50_000)
+    }
+
+    @Test func reopeningTheSheetStartsFresh() async throws {
+        let world = StoreWorld()
+        let store = await loadedStore(world, error: .timedOut)
+        let flow = BidFlow(minimumSendingTime: .zero)
+        flow.sheetAppeared()
+        let lot = try #require(store.liveLot())
+        _ = await flow.submit(.bid(amount: store.state(for: lot).minimumNextBid), vehicleID: lot.id, store: store)
+        flow.select(60_000)
+        flow.sheetDisappeared()
+        flow.sheetAppeared()
+        #expect(flow.selectedAmount == nil)
+        #expect(flow.failure == nil)
+    }
+}
