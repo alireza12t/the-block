@@ -17,6 +17,7 @@ enum BrowsingView: String, CaseIterable, Sendable {
 ///     -skipOnboarding
 ///     -resetWelcome                forget the saved welcome answer, so the welcome screen shows
 ///     -browsingView compact|comfortable
+///     -sendingHoldMs 3000          debug builds only: how long "Placing bid…" stays up (default 600)
 struct LaunchConfiguration: Equatable, Sendable {
     var networkProfile: NetworkProfile?
     var rivalEnabled: Bool?
@@ -25,6 +26,7 @@ struct LaunchConfiguration: Equatable, Sendable {
     var skipOnboarding = false
     var resetWelcome = false
     var browsingView: BrowsingView?
+    var sendingHoldMs: Int?
 
     init() {}
 
@@ -45,6 +47,14 @@ struct LaunchConfiguration: Equatable, Sendable {
         skipOnboarding = arguments.contains("-skipOnboarding")
         resetWelcome = arguments.contains("-resetWelcome")
         browsingView = value(after: "-browsingView").flatMap(BrowsingView.init(rawValue:))
+        #if DEBUG
+        sendingHoldMs = value(after: "-sendingHoldMs").flatMap(Int.init)
+        #endif
+    }
+
+    /// The minimum time "Placing bid…" stays up. Release builds always use the default.
+    var sendingTime: Duration {
+        sendingHoldMs.map { .milliseconds($0) } ?? BidFlow.defaultSendingTime
     }
 
     /// Runs once at launch. A UI test that wants the first-launch screen asks for it here, because

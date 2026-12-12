@@ -110,7 +110,7 @@ struct BidFlowTests {
         #expect(flow.failure?.id != first.id)
     }
 
-    @Test func tryAgainWithADifferentAmountAsksFirstInsteadOfSending() async throws {
+    @Test func tryAgainSendsTheNewAmountInOneTapWhenTheLotMoved() async throws {
         let world = StoreWorld()
         let store = await loadedStore(world, error: .serverUnavailable)
         let flow = BidFlow(minimumSendingTime: .zero)
@@ -120,11 +120,47 @@ struct BidFlowTests {
         _ = await flow.submit(.bid(amount: minimum), vehicleID: lot.id, store: store)
         #expect(flow.failure?.canRetry == true)
 
+        // The amount on the button changed since the failure: one tap sends it, no extra question.
         let close = await flow.submit(.bid(amount: minimum + 100), vehicleID: lot.id, store: store)
 
         #expect(!close)
-        #expect(flow.failure?.canRetry == false)
-        #expect(flow.failure?.message.hasPrefix("The amount changed to") == true)
+        #expect(flow.failure?.request == .bid(amount: minimum + 100))
+        #expect(flow.failure?.canRetry == true)
+    }
+
+    @Test func theSpinnerStaysUpForTheMinimumTime() async throws {
+        let world = StoreWorld()
+        let store = await loadedStore(world)
+        let flow = BidFlow(minimumSendingTime: .milliseconds(250))
+        flow.sheetAppeared()
+        let lot = try #require(store.liveLot())
+        let started = ContinuousClock.now
+
+        _ = await flow.submit(.bid(amount: store.state(for: lot).minimumNextBid), vehicleID: lot.id, store: store)
+
+        #expect(ContinuousClock.now - started >= .milliseconds(240))
+    }
+
+    @Test func aLotThatEndsDuringTheHoldDoesNotShowWinning() async throws {
+        let world = StoreWorld()
+        let clock = world.clock
+        let store = await loadedStore(world)
+        let flow = BidFlow(minimumSendingTime: .milliseconds(500))
+        flow.sheetAppeared()
+        let lot = try #require(store.liveLot())
+        let endsAt = try #require(store.windows[lot.id]).endsAt
+        let amount = store.state(for: lot).minimumNextBid
+        // Once the bid has landed, the auction ends while the spinner is still held.
+        Task { @MainActor in
+            while store.state(for: lot).leader != .buyer { try? await Task.sleep(for: .milliseconds(5)) }
+            clock.set(endsAt.addingTimeInterval(1))
+            store.tick()
+        }
+
+        let close = await flow.submit(.bid(amount: amount), vehicleID: lot.id, store: store)
+
+        #expect(close)
+        #expect(flow.banner == nil)
     }
 
     @Test func beingBeatenToItMovesBackToTheNewMinimum() async throws {

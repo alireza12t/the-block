@@ -6,6 +6,8 @@ import SwiftUI
 struct BidSheet: View {
     let vehicle: Vehicle
     let flow: BidFlow
+    /// Closes the sheet from the detail screen once the bid is placed.
+    let onPlaced: () -> Void
 
     @Environment(AuctionStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -102,9 +104,10 @@ struct BidSheet: View {
     }
 
     private func send(_ request: BidRequest) {
+        guard !flow.isSubmitting else { return }
         AccessibilityNotification.Announcement("Placing bid").post()
         Task {
-            if await flow.submit(request, vehicleID: vehicle.id, store: store) { dismiss() }
+            if await flow.submit(request, vehicleID: vehicle.id, store: store) { onPlaced() }
         }
     }
 }
@@ -144,10 +147,13 @@ private struct BidAmountStepper: View {
             Text("Your bid")
                 .font(.footnote)
                 .foregroundStyle(BlockColor.ink2)
+                .accessibilityIdentifier("bid.amount.caption")
             Text(AuctionFormat.price(amount))
                 .font(.largeTitle.bold().monospacedDigit())
                 .foregroundStyle(BlockColor.ink)
                 .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .accessibilityIdentifier("bid.amount.value")
                 .contentTransition(.numericText(value: Double(amount)))
                 .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: amount)
         }

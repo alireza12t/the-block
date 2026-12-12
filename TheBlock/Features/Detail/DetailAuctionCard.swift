@@ -127,6 +127,7 @@ struct DetailCountdown: View {
             .foregroundStyle(BlockColor.ink)
             .accessibilityLabel("\(prefix) \(DetailCopy.spokenRemaining(until: target, now: now))")
             .accessibilityAddTraits(.updatesFrequently)
+            .accessibilityIdentifier("detail.countdown")
     }
 }
 

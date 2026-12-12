@@ -15,7 +15,7 @@ struct VehicleDetailView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var presentedSheet: DetailSheet?
     /// Holds the bid in progress and the result banner, so a result isn't lost if the sheet goes away.
-    @State private var bidFlow = BidFlow()
+    @State private var bidFlow = BidFlow(minimumSendingTime: LaunchConfiguration.current.sendingTime)
 
     var body: some View {
         // Not `state(for:)`: its fallback reads the clock, which would redraw this whole screen every second.
@@ -56,7 +56,7 @@ struct VehicleDetailView: View {
         .navigationTitle(DetailCopy.name(of: vehicle))
         #endif
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let model = BidBarModel.make(state: state, isOnline: store.isOnline, requestInFlight: store.inFlight[vehicle.id] != nil, resultBannerShowing: bidFlow.banner != nil) {
+            if let model = BidBarModel.make(state: state, isOnline: store.isOnline, requestInFlight: store.inFlight[vehicle.id] != nil || bidFlow.isSubmitting, resultBannerShowing: bidFlow.banner != nil) {
                 DetailBidBar(
                     model: model,
                     onBid: { presentedSheet = .bid },
@@ -78,8 +78,8 @@ struct VehicleDetailView: View {
         .animation(reduceMotion ? nil : .snappy, value: bidFlow.banner)
         .sheet(item: $presentedSheet) { sheet in
             switch sheet {
-            case .bid: BidSheet(vehicle: vehicle, flow: bidFlow)
-            case .buyNow: BuyNowSheet(vehicle: vehicle, flow: bidFlow)
+            case .bid: BidSheet(vehicle: vehicle, flow: bidFlow) { presentedSheet = nil }
+            case .buyNow: BuyNowSheet(vehicle: vehicle, flow: bidFlow) { presentedSheet = nil }
             }
         }
         .onChange(of: state) { _, new in bidFlow.reconcile(with: new) }

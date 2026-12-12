@@ -46,4 +46,14 @@ struct LaunchConfigurationTests {
     @Test func aFlagAtTheEndHasNoValue() {
         #expect(LaunchConfiguration(arguments: ["-networkProfile"]).networkProfile == nil)
     }
+
+    @Test func sendingHoldIsReadInDebugBuildsOnly() {
+        let config = LaunchConfiguration(arguments: ["-sendingHoldMs", "3000"])
+        #if DEBUG
+        #expect(config.sendingTime == .milliseconds(3000))
+        #else
+        #expect(config.sendingTime == BidFlow.defaultSendingTime)
+        #endif
+        #expect(LaunchConfiguration().sendingTime == .milliseconds(600))
+    }
 }

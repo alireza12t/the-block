@@ -37,6 +37,7 @@ struct BidFailurePlan: Equatable {
     static func make(for error: AuctionServiceError, request: BidRequest, lot: LotState?) -> BidFailurePlan {
         let message = BidCopy.failureText(for: error, request: request)
         let action: Action = switch error {
+        // couldNotSave is not a network failure, but nothing was placed and the same request can go again.
         case .offline, .timedOut, .serverUnavailable, .couldNotSave:
             .tryAgain
         case .requestInProgress:
@@ -182,10 +183,5 @@ enum BidCopy {
         }
         guard let closing else { return message }
         return "\(message) \(closing)"
-    }
-
-    /// Shown when "Try again" would send a different amount than the one that failed.
-    static func amountChanged(to amount: Int, locale: Locale = .current) -> String {
-        "The amount changed to \(AuctionFormat.price(amount, locale: locale)). Check it, then place your bid."
     }
 }
