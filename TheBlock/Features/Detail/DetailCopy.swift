@@ -5,15 +5,9 @@ import Foundation
 enum DetailCopy {
     // MARK: Time
 
-    /// "1d 4h", "2h 30m", "12m 40s", "40s". Whole seconds, rounded down.
+    /// "1d 4h", "2h 30m", "12m 40s", "40s". Shared with the inventory badge.
     static func remaining(until end: Date, now: Date) -> String {
-        let total = max(0, Int(end.timeIntervalSince(now)))
-        let days = total / 86_400, hours = total % 86_400 / 3_600
-        let minutes = total % 3_600 / 60, seconds = total % 60
-        if days > 0 { return "\(days)d \(hours)h" }
-        if hours > 0 { return "\(hours)h \(minutes)m" }
-        if minutes > 0 { return "\(minutes)m \(seconds)s" }
-        return "\(seconds)s"
+        CountdownFormat.short(end.timeIntervalSince(now))
     }
 
     /// The same time for VoiceOver. Under an hour it names minutes only, so it doesn't change every second.

@@ -52,7 +52,12 @@ final class AuctionStore {
     private(set) var windows: [String: AuctionWindow] = [:]
     private(set) var ledger: BuyerLedger
     /// Updated once a second. Only small countdown views should read it.
-    private(set) var now: Date
+    private(set) var now: Date {
+        didSet { updateNowMinute() }
+    }
+    /// `now` cut down to the minute. Changes once a minute, so screen reader labels can read it
+    /// without being rebuilt every second.
+    private(set) var nowMinute: Date
     private(set) var isOnline: Bool
     /// Lots with a request on its way. One at a time per lot.
     private(set) var inFlight: [String: BidRequest] = [:]
@@ -118,6 +123,7 @@ final class AuctionStore {
 
         let launchTime = clock.now
         now = launchTime
+        nowMinute = Self.minute(of: launchTime)
         var startupNotice: String?
         var needsSave = false
         let loaded: LedgerStore.Loaded = resetLedger ? .missing : ledgerStore.load(now: launchTime)
@@ -326,6 +332,15 @@ final class AuctionStore {
 
     /// Moves `now` to the clock's time and publishes what changed. The tick task calls this once
     /// a second. Tests call it by hand after moving a manual clock.
+    private func updateNowMinute() {
+        let minute = Self.minute(of: now)
+        if minute != nowMinute { nowMinute = minute }
+    }
+
+    private static func minute(of date: Date) -> Date {
+        Date(timeIntervalSinceReferenceDate: (date.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)
+    }
+
     func tick() {
         let time = clock.now
         if time != now { now = time }

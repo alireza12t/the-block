@@ -21,13 +21,14 @@ enum ShellSection: String, Hashable, CaseIterable, Identifiable {
     }
 }
 
-/// iPhone: tabs. iPad and Mac: sidebar, list and detail. Everything inside is a placeholder until the
-/// inventory, detail and My bids tasks replace it.
+/// iPhone: tabs. iPad and Mac: sidebar, list and detail. Detail and My bids are placeholders until their tasks replace them.
 struct AppShell: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @State private var vehicles: [Vehicle] = []
+    @Environment(AuctionStore.self) private var store
     @State private var section: ShellSection? = .inventory
     @State private var selectedVehicleID: Vehicle.ID?
+    /// iPhone: the lots pushed on top of the inventory.
+    @State private var inventoryPath: [Vehicle.ID] = []
     @State private var showSettings = false
 
     /// Placeholder until the store reports how many bids need attention.
@@ -41,12 +42,19 @@ struct AppShell: View {
             if sizeClass == .compact { tabView } else { splitView }
             #endif
         }
-        .task { vehicles = (try? VehicleLoader.loadBundled()) ?? [] }
+        .onChange(of: store.isOnline) { _, online in announceConnection(online) }
+        .task { if !store.isOnline { announceConnection(false) } }
         #if os(iOS)
         .sheet(isPresented: $showSettings) {
             SettingsPlaceholderView(isSheet: true)
         }
         #endif
+    }
+
+    /// Tells VoiceOver once when the connection drops or comes back. It lives here, not in the banner,
+    /// so two screens showing the banner never say it twice.
+    private func announceConnection(_ online: Bool) {
+        AccessibilityNotification.Announcement(online ? OfflineBanner.backOnlineMessage : OfflineBanner.message).post()
     }
 
     // MARK: iPhone
@@ -55,9 +63,12 @@ struct AppShell: View {
     private var tabView: some View {
         TabView {
             Tab(ShellSection.inventory.title, systemImage: ShellSection.inventory.symbol) {
-                NavigationStack {
-                    InventoryPlaceholder(vehicles: vehicles, selection: $selectedVehicleID)
+                NavigationStack(path: $inventoryPath) {
+                    InventoryView(mode: .push(open: { id in if inventoryPath.last != id { inventoryPath.append(id) } }))
                         .toolbar { settingsButton }
+                        .navigationDestination(for: Vehicle.ID.self) { id in
+                            DetailPlaceholder(vehicle: store.vehicle(withID: id))
+                        }
                 }
             }
             Tab(ShellSection.myBids.title, systemImage: ShellSection.myBids.symbol) {
@@ -97,7 +108,7 @@ struct AppShell: View {
             Group {
                 switch section ?? .inventory {
                 case .inventory:
-                    InventoryPlaceholder(vehicles: vehicles, selection: $selectedVehicleID)
+                    InventoryView(mode: .select($selectedVehicleID))
                 case .myBids:
                     MyBidsPlaceholder()
                 }
@@ -109,7 +120,7 @@ struct AppShell: View {
             .navigationSplitViewColumnWidth(min: 300, ideal: 380, max: 520)
             #endif
         } detail: {
-            DetailPlaceholder(vehicle: vehicles.first { $0.id == selectedVehicleID })
+            DetailPlaceholder(vehicle: selectedVehicleID.flatMap { store.vehicle(withID: $0) })
         }
         #if os(macOS)
         .frame(minWidth: 960, minHeight: 600)
@@ -118,5 +129,5 @@ struct AppShell: View {
 }
 
 #Preview {
-    AppShell()
+    AppShell().environment(AuctionStore.live())
 }
