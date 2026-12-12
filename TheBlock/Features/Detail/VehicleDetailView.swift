@@ -31,7 +31,7 @@ struct VehicleDetailView: View {
     private func content(_ state: LotState) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if !store.isOnline { DetailOfflineNotice() }
+                if !store.isOnline { OfflineBanner().clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)) }
                 DetailPhotoGallery(
                     urls: vehicle.imageURLs,
                     title: DetailCopy.name(of: vehicle),
