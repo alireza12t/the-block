@@ -40,6 +40,7 @@ One clean default for everyone. Power features sit one tap away and never in the
 - **Accounts and login**: not required; one local buyer.
 - **A backend or real-time multi-user bidding**: frontend only. The JSON is bundled.
 - **Proxy / max bidding**: real auctions have it, but it needs a rival bidder model to mean anything. Top of the "more time" list.
+- **French**: prices and numbers follow the device locale, so CAD formats correctly in French Canada, but the app text is English only.
 - **Push notifications, watchlist sync, soft close**: nice, not core, and soft close rules aren't published by the auctions we looked at.
 
 ## Product rules (from research, see [RESEARCH.md](RESEARCH.md))
@@ -53,13 +54,17 @@ One clean default for everyone. Power features sit one tap away and never in the
 - **Bid errors**: below minimum (inline, Review stays off), price moved while confirming (bid not placed, new minimum shown), auction ended mid-flow, not open yet.
 - **Ended**: show the outcome (won, reserve not met, sold to someone else) and hide the bid button.
 
-## Open question: other bidders
+## Other bidders (decided: simulated rival)
 
-With no backend, nobody else ever bids, so "outbid" and "sold to someone else" can't happen. Proposal: a small, deterministic simulated rival. After you bid on some lots, a rival may answer once or twice a few seconds later, up to a hidden ceiling per lot. It's seeded by the lot id so demos repeat, it's clearly documented, and it's one small type with its own tests. Without it, the outbid states in the mockups are dead code.
+With no backend, nobody else ever bids, so "outbid" and "sold to someone else" could never happen. We add a small, deterministic simulated rival: after you bid on some lots it may answer once or twice a few seconds later, up to a hidden ceiling per lot. It's seeded by the lot id so demos repeat, it has its own tests, and the README says plainly that it's fake.
+
+## Look and feel: Liquid Glass
+
+The app uses Apple's current design (Liquid Glass, iOS 26 and later). Stock SwiftUI controls get it for free: the floating tab bar with a separate search button, toolbar buttons, sheets. We add glass only to the floating bid bar. Content (cards, prices, specs) stays solid so it's always readable. Reduce Transparency and Increase Contrast make the glass solid automatically. Mac keyboard shortcuts: ⌘F to search, Return to open the bid, arrow keys to move through results.
 
 ## Time normalization (proposal)
 
-The data's `auction_start` values span 2026-03-31 09:00 to 2026-04-06 20:00. On first launch we pick an anchor so the spread maps onto "now": the order of auctions stays the same, the span is compressed so some are ended, many are live and some are upcoming, and every auction gets the same fixed length. The anchor is saved, so times and bids stay consistent across launches, and a "Reset demo" action re-anchors. Exact constants are set in the architecture task and documented in the README.
+The data's `auction_start` values have no time zone; we read them as America/Toronto. They span 2026-03-31 09:00 to 2026-04-06 20:00. On first launch we pick an anchor so the spread maps onto "now": the order of auctions stays the same, the span is compressed so some are ended, many are live and some are upcoming, and every auction gets the same fixed length. The anchor is saved, so times and bids stay consistent across launches, and a "Reset demo" action re-anchors. Exact constants are set in the architecture task and documented in the README.
 
 ## Risks and data facts (from a gap check against the spec)
 
