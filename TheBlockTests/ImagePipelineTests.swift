@@ -39,9 +39,17 @@ struct ImagePipelineTests {
 
     @Test func downsampleHonoursTheRequestedSize() throws {
         let image = try ImagePipeline.downsample(Self.pngData(width: 800, height: 600), to: PixelSize(width: 160, height: 160))
-        #expect(max(image.cgImage.width, image.cgImage.height) == 160)
-        #expect(image.cgImage.width == 160)
-        #expect(image.cgImage.height == 120)
+        // Aspect fill: covers 160x160 without upscaling, so the short side is 160.
+        #expect((160...162).contains(image.cgImage.height))
+        #expect(image.cgImage.width >= 160 && image.cgImage.width <= 215)
+    }
+
+    @Test func wideFrameDoesNotUpscale() throws {
+        let image = try ImagePipeline.downsample(Self.pngData(width: 400, height: 300), to: PixelSize(width: 800, height: 200))
+        #expect(image.cgImage.width <= 400)
+        let wide = try ImagePipeline.downsample(Self.pngData(width: 800, height: 600), to: PixelSize(width: 640, height: 160))
+        #expect(wide.cgImage.width == 640)
+        #expect(wide.cgImage.height >= 160)
     }
 
     @Test func downsampleRejectsGarbage() {
@@ -89,6 +97,21 @@ struct ImagePipelineTests {
         await #expect(throws: URLError.self) { try await pipeline.image(for: Self.url, size: size) }
         _ = try await pipeline.image(for: Self.url, size: size)
         #expect(await pipeline.fetchCount == 2)
+    }
+
+    @Test func oneWaiterCancellingDoesNotStopTheOther() async throws {
+        let data = Self.pngData(width: 200, height: 200)
+        let pipeline = ImagePipeline(fetch: { _ in
+            try await Task.sleep(for: .milliseconds(300))
+            return data
+        })
+        let size = PixelSize(width: 64, height: 64)
+        let stays = Task { try await pipeline.image(for: Self.url, size: size) }
+        let leaves = Task { try await pipeline.image(for: Self.url, size: size) }
+        try await Task.sleep(for: .milliseconds(100))
+        leaves.cancel()
+        _ = try await stays.value
+        #expect(await pipeline.fetchCount == 1)
     }
 
     @Test func cancellingTheOnlyCallerCancelsTheFetch() async throws {

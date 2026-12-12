@@ -9,9 +9,12 @@ struct VehiclePhoto: View {
     /// Spoken label. Nil hides the photo from VoiceOver (rows already read the car's title).
     var accessibilityText: String?
     var pipeline: ImagePipeline = .shared
+    /// Change this value to load the photo again, for example when the network comes back.
+    var reloadToken = 0
 
     @Environment(\.displayScale) private var displayScale
     @State private var loaded: DecodedImage?
+    @State private var loadedURL: URL?
 
     var body: some View {
         ZStack {
@@ -28,7 +31,7 @@ struct VehiclePhoto: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText ?? "")
         .accessibilityHidden(accessibilityText == nil)
-        .task(id: RequestID(url: url, pixels: pixelSize)) { await load() }
+        .task(id: RequestID(url: url, pixels: pixelSize, reload: reloadToken)) { await load() }
     }
 
     private var pixelSize: PixelSize { PixelSize(points: size, scale: displayScale) }
@@ -40,13 +43,19 @@ struct VehiclePhoto: View {
     private func load() async {
         guard let url else { loaded = nil; return }
         if cachedImage != nil { return }
-        loaded = nil
-        loaded = try? await pipeline.image(for: url, size: pixelSize)
+        // Keep the current image while the new size loads, so there is no placeholder flash.
+        // A different URL clears it, since the old photo would be the wrong car.
+        if loadedURL != url { loaded = nil }
+        if let image = try? await pipeline.image(for: url, size: pixelSize) {
+            loaded = image
+            loadedURL = url
+        }
     }
 
     private struct RequestID: Hashable {
         let url: URL?
         let pixels: PixelSize
+        let reload: Int
     }
 }
 

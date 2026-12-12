@@ -83,6 +83,7 @@ actor ImagePipeline {
         return try await withTaskCancellationHandler {
             try await task.value
         } onCancel: {
+            // Only the last waiter to leave cancels the shared download; others keep waiting for it.
             Task { await self.leave(key, id: id) }
         }
     }
@@ -152,17 +153,32 @@ actor ImagePipeline {
         return data
     }
 
-    /// Decodes straight to the target size, never the full-size bitmap.
+    /// Pixel size of the source from its metadata, with the EXIF orientation applied.
+    private static func sourcePixelSize(_ source: CGImageSource) -> (width: Int, height: Int)? {
+        guard let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int,
+              let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 else { return nil }
+        let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
+        return (5...8).contains(orientation) ? (h, w) : (w, h)
+    }
+
+    /// Decodes straight to the target size, never the full-size bitmap. Sized for aspect-fill: the result
+    /// covers `size` on both sides and is never larger than the source.
     static func downsample(_ data: Data, to size: PixelSize) throws -> DecodedImage {
         let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions) else {
             throw PipelineError.undecodable
         }
+        var maxPixel = size.longestSide
+        if let src = sourcePixelSize(source) {
+            let scale = min(1, max(Double(size.width) / Double(src.width), Double(size.height) / Double(src.height)))
+            maxPixel = Int((scale * Double(max(src.width, src.height))).rounded(.up))
+        }
         let options = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: size.longestSide
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel
         ] as CFDictionary
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else {
             throw PipelineError.undecodable

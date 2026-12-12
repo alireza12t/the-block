@@ -69,7 +69,8 @@ public enum AuctionFormat {
 
     /// The grade as the data writes it, always one decimal: "4.0", "3.8".
     public static func gradeNumber(_ grade: Double) -> String {
-        String(format: "%.1f", grade)
+        // Truncate, never round, so 3.95 (Average) can't print as "4.0" (Good).
+        String(format: "%.1f", ((grade * 10) + 1e-9).rounded(.down) / 10)
     }
 }
 

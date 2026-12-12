@@ -43,6 +43,15 @@ struct FormattersTests {
         #expect(AuctionFormat.gradeShort(4.0) == "4.0 Good")
     }
 
+    @Test func gradeNeverContradictsItsBand() {
+        #expect(AuctionFormat.gradeText(3.95) == "Average (3.9 of 5)")
+        #expect(AuctionFormat.gradeShort(1.99) == "1.9 Heavy damage")
+        #expect(AuctionFormat.gradeNumber(2.0) == "2.0")
+        #expect(AuctionFormat.gradeNumber(3.8) == "3.8")
+        #expect(AuctionFormat.gradeNumber(4.0) == "4.0")
+        for tenth in 10...50 { #expect(AuctionFormat.gradeNumber(Double(tenth) / 10) == "\(tenth / 10).\(tenth % 10)") }
+    }
+
     @Test func provinces() {
         #expect(Province.fullName(forCode: "ON") == "Ontario")
         #expect(Province.fullName(forCode: "qc") == "Quebec")

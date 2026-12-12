@@ -18,15 +18,13 @@ struct InventoryPlaceholder: View {
             .tag(vehicle.id)
         }
         .navigationTitle("Inventory")
-        .overlay(alignment: .bottom) {
+        .safeAreaInset(edge: .bottom) {
             Text("\(vehicles.count) vehicles")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(BlockColor.ink)
-                .padding(.horizontal, 14)
+                .foregroundStyle(BlockColor.ink2)
+                .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
-                .glassBar()
-                .padding(.bottom, 8)
-                .accessibilityLabel("\(vehicles.count) vehicles")
+                .background(BlockColor.background)
         }
     }
 }

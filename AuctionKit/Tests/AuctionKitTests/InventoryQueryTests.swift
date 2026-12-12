@@ -49,7 +49,20 @@ struct InventoryQueryTests {
         let car = vehicles[0]
         let hits = run(InventoryQuery(searchText: car.make.uppercased()))
         #expect(hits.contains(car))
-        #expect(run(InventoryQuery(searchText: "cafe")).count == run(InventoryQuery(searchText: "CAFÉ")).count)
+        let json = #"""
+        [{"id":"x1","vin":"VF7TESTVIN000001","year":2020,"make":"Citroën","model":"Café Racer","trim":"Base",
+        "body_style":"SUV","exterior_color":"red","interior_color":"black","engine":"1.6L","transmission":"auto",
+        "drivetrain":"FWD","odometer_km":1000,"fuel_type":"gas","condition_grade":4.0,"condition_report":"ok",
+        "damage_notes":[],"title_status":"clean","province":"Quebec","city":"Montreal","auction_start":"2026-04-01 09:00",
+        "starting_bid":1000,"reserve_price":null,"buy_now_price":null,"images":[],"selling_dealership":"D",
+        "lot":"Z-0001","current_bid":null,"bid_count":0}]
+        """#
+        let fixture = try! VehicleLoader.decode(Data(json.utf8))
+        let l = lookups()
+        for text in ["citroen", "CITROËN", "cafe", "CAFÉ racer"] {
+            #expect(InventoryQuery(searchText: text).results(from: fixture, lookups: l).count == 1, "\(text)")
+        }
+        #expect(InventoryQuery(searchText: "peugeot").results(from: fixture, lookups: l).isEmpty)
         #expect(!run(InventoryQuery(searchText: car.vin.lowercased())).isEmpty)
     }
 
