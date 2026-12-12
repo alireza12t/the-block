@@ -2,9 +2,12 @@ import XCTest
 
 final class TheBlockUITests: XCTestCase {
     @MainActor
-    func testLaunchShowsVehicleCount() {
+    func testInventoryListShowsLiveLots() {
         let app = XCUIApplication()
+        app.launchArguments = ["-networkProfile", "instant", "-rival", "off", "-resetLedger", "-fixedNow", "2026-12-12T15:00:00Z"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["200 vehicles"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["inventory.list"].waitForExistence(timeout: 10))
+        // The Live segment is selected first and counts its lots.
+        XCTAssertTrue(app.buttons["Live, 30 vehicles"].waitForExistence(timeout: 5))
     }
 }

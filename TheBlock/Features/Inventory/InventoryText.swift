@@ -1,0 +1,187 @@
+import AuctionKit
+import Foundation
+
+/// How long is left (or until the start), as text. Pure, so tests can check every size.
+enum CountdownFormat {
+    /// "2d 3h", "1h 05m", "12m 40s", "42s". Never negative.
+    static func short(_ interval: TimeInterval) -> String {
+        let total = max(0, Int(interval))
+        let days = total / 86_400
+        let hours = total % 86_400 / 3_600
+        let minutes = total % 3_600 / 60
+        let seconds = total % 60
+        if days > 0 { return "\(days)d \(hours)h" }
+        if hours > 0 { return "\(hours)h \(String(format: "%02d", minutes))m" }
+        if minutes > 0 { return "\(minutes)m \(String(format: "%02d", seconds))s" }
+        return "\(seconds)s"
+    }
+
+    /// "12 minutes", "1 hour 5 minutes", "2 days 3 hours". Rounded down to the minute so a screen
+    /// reader label doesn't change every second. Under a minute it says so.
+    static func spoken(_ interval: TimeInterval, locale: Locale = .current) -> String {
+        let minutes = max(0, Int(interval) / 60)
+        guard minutes > 0 else { return "less than a minute" }
+        let style = Duration.UnitsFormatStyle(
+            allowedUnits: [.days, .hours, .minutes], width: .wide, maximumUnitCount: 2
+        ).locale(locale)
+        return Duration.seconds(minutes * 60).formatted(style)
+    }
+}
+
+/// Where a buyer stands on a lot, for the small second badge on a row.
+extension LotState {
+    var buyerStatus: StatusKind? {
+        switch phase {
+        case .live:
+            if leader == .buyer { return .winning }
+            return hasBuyerBid ? .outbid : nil
+        case .ended(let outcome):
+            switch outcome {
+            case .won: return .won
+            case .wonByBuyNow: return .bought
+            default: return nil
+            }
+        case .upcoming:
+            return nil
+        }
+    }
+
+    var statusKind: StatusKind {
+        switch phase {
+        case .upcoming: .upcoming
+        case .live(_, let endingSoon): endingSoon ? .endingSoon : .live
+        case .ended: .ended
+        }
+    }
+}
+
+/// Every word a list row shows, worked out once from a vehicle and its lot state. The row views
+/// only lay these out. Nothing here reads the clock: the countdown is its own view.
+struct LotRowContent: Equatable {
+    let vehicle: Vehicle
+    let state: LotState
+    var locale: Locale = .current
+
+    // MARK: Words on the row
+
+    var title: String { "\(year) \(vehicle.make) \(vehicle.model) \(vehicle.trim)" }
+
+    /// "2016 Jeep Wrangler" for the Compact view.
+    var shortTitle: String { "\(year) \(vehicle.make) \(vehicle.model)" }
+
+    private var year: String { vehicle.year.formatted(.number.grouping(.never)) }
+
+    var kilometres: String { AuctionFormat.kilometres(vehicle.odometerKm, locale: locale) }
+    var province: String { Province.shortCode(vehicle.province) }
+    var place: String { "\(vehicle.city), \(province)" }
+
+    /// "Condition: Below average (2.0 of 5)"
+    var condition: String { "Condition: \(AuctionFormat.gradeText(vehicle.conditionGrade))" }
+
+    var damageNotes: String? {
+        switch vehicle.damageNotes.count {
+        case 0: nil
+        case 1: "1 damage note"
+        case let count: "\(count) damage notes"
+        }
+    }
+
+    /// "Current bid", or "Opening bid" when nobody has bid. Ended lots say "Final bid".
+    var priceLabel: String {
+        guard state.currentBid != nil else { return "Opening bid" }
+        return state.phase.kind == .ended ? "Final bid" : "Current bid"
+    }
+
+    var price: String { AuctionFormat.price(state.currentBid ?? state.startingBid, locale: locale) }
+
+    var bids: String {
+        switch state.bidCount {
+        case 0: "No bids yet"
+        case 1: "1 bid"
+        case let count: "\(count) bids"
+        }
+    }
+
+    var buyNow: String? {
+        state.buyNowAvailable ? state.buyNowPriceInPlay.map { "Buy now \(AuctionFormat.price($0, locale: locale))" } : nil
+    }
+
+    /// Reserve in words. The amount is never shown.
+    var reserve: String {
+        switch state.reserveStatus {
+        case .met: "Reserve met: this car will sell"
+        case .notMet: "Reserve not met"
+        case .noReserve: "No reserve"
+        }
+    }
+
+    var reserveShort: String {
+        switch state.reserveStatus {
+        case .met: "Reserve met"
+        case .notMet: "Reserve not met"
+        case .noReserve: "No reserve"
+        }
+    }
+
+    var reserveSymbol: String {
+        switch state.reserveStatus {
+        case .met: "checkmark.circle.fill"
+        case .notMet: "circle"
+        case .noReserve: "minus.circle"
+        }
+    }
+
+    /// "Salvage title" or "Rebuilt title". Nil for a clean title.
+    var titleWarning: String? {
+        switch vehicle.titleStatus.lowercased() {
+        case "clean": nil
+        case let other: "\(other.capitalized) title"
+        }
+    }
+
+    // MARK: Compact view
+
+    var compactDetails: String {
+        "\(AuctionFormat.kilometresShort(vehicle.odometerKm)) · \(province) · \(AuctionFormat.gradeShort(vehicle.conditionGrade))"
+    }
+
+    var compactReserveAndBids: String { "\(reserveShort) · \(bids)" }
+
+    // MARK: VoiceOver
+
+    /// The whole row in full words. `timeText` is the spoken time from `timeLeftSpoken`.
+    func accessibilityLabel(timeText: String?) -> String {
+        var parts = [state.statusKind.word]
+        if let buyer = buyerSpoken { parts.append(buyer) }
+        parts.append(title)
+        parts.append(AuctionFormat.kilometres(vehicle.odometerKm, locale: locale).replacingOccurrences(of: " km", with: " kilometres"))
+        parts.append("\(vehicle.city), \(Province.spokenName(vehicle.province))")
+        parts.append("Condition \(AuctionFormat.gradeText(vehicle.conditionGrade))")
+        parts.append("\(priceLabel) \(price)")
+        parts.append(bids)
+        parts.append(reserve)
+        if let buyNow { parts.append(buyNow) }
+        if let timeText { parts.append(timeText) }
+        if let titleWarning { parts.append("Warning: \(titleWarning)") }
+        return parts.joined(separator: ", ")
+    }
+
+    private var buyerSpoken: String? {
+        switch state.buyerStatus {
+        case .winning: "You're winning"
+        case .outbid: "You've been outbid"
+        case .won: "You won this car"
+        case .bought: "You bought this car"
+        default: nil
+        }
+    }
+
+    /// "12 minutes left", "starts in 2 hours 14 minutes", nil once ended.
+    func timeLeftSpoken(now: Date) -> String? {
+        switch state.phase {
+        case .live(let endsAt, _): "\(CountdownFormat.spoken(endsAt.timeIntervalSince(now), locale: locale)) left"
+        case .upcoming(let startsAt): "Starts in \(CountdownFormat.spoken(startsAt.timeIntervalSince(now), locale: locale))"
+        case .ended: nil
+        }
+    }
+}

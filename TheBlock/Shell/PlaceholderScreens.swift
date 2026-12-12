@@ -1,34 +1,6 @@
 import AuctionKit
 import SwiftUI
 
-struct InventoryPlaceholder: View {
-    let vehicles: [Vehicle]
-    @Binding var selection: Vehicle.ID?
-
-    var body: some View {
-        List(vehicles, selection: $selection) { vehicle in
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(vehicle.year.formatted(.number.grouping(.never))) \(vehicle.make) \(vehicle.model)")
-                    .font(.headline)
-                    .foregroundStyle(BlockColor.ink)
-                Text("Lot \(vehicle.lot) · \(AuctionFormat.kilometres(vehicle.odometerKm))")
-                    .font(.subheadline)
-                    .foregroundStyle(BlockColor.ink2)
-            }
-            .tag(vehicle.id)
-        }
-        .navigationTitle("Inventory")
-        .safeAreaInset(edge: .bottom) {
-            Text("\(vehicles.count) vehicles")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(BlockColor.ink2)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-                .background(BlockColor.background)
-        }
-    }
-}
-
 struct MyBidsPlaceholder: View {
     var body: some View {
         ContentUnavailableView("No bids yet", systemImage: "hammer", description: Text("Cars you bid on show up here."))
