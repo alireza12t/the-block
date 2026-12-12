@@ -54,6 +54,8 @@ struct DetailTitleWarning: View {
 
 struct DetailConditionSection: View {
     let vehicle: Vehicle
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .title2) private var badgeSize: CGFloat = 68
 
     var body: some View {
         let kind = DetailCopy.TitleKind(vehicle.titleStatus)
@@ -73,13 +75,15 @@ struct DetailConditionSection: View {
     }
 
     private var grade: some View {
-        HStack(alignment: .center, spacing: 14) {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+        return layout {
             VStack(spacing: 0) {
                 Text(AuctionFormat.gradeNumber(vehicle.conditionGrade)).font(.title2.bold())
                 Text("of 5").font(.caption2).foregroundStyle(BlockColor.ink2)
             }
             .foregroundStyle(BlockColor.ink)
-            .frame(width: 68, height: 68)
+            .padding(10)
+            .frame(minWidth: badgeSize, minHeight: badgeSize)
             .overlay { Circle().strokeBorder(BlockColor.accent, lineWidth: 3) }
             .accessibilityHidden(true)
 
@@ -164,6 +168,7 @@ struct DetailSpecsSection: View {
     let vehicle: Vehicle
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var copied = false
+    @State private var resetTask: Task<Void, Never>?
 
     var body: some View {
         SectionCard {
@@ -222,9 +227,10 @@ struct DetailSpecsSection: View {
             DetailPasteboard.copy(vehicle.vin)
             copied = true
             AccessibilityNotification.Announcement("VIN copied").post()
-            Task {
+            resetTask?.cancel()
+            resetTask = Task {
                 try? await Task.sleep(for: .seconds(2))
-                copied = false
+                if !Task.isCancelled { copied = false }
             }
         } label: {
             Label(copied ? "Copied" : "Copy VIN", systemImage: copied ? "checkmark" : "doc.on.doc")

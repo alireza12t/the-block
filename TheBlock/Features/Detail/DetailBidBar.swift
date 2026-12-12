@@ -18,18 +18,19 @@ struct DetailBidBar: View {
                     .padding(.vertical, 8)
                     .background(BlockColor.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(BlockColor.hairline) }
-                    .accessibilityAddTraits(.isStaticText)
+                    .onAppear { AccessibilityNotification.Announcement(reason).post() }
+                    .onChange(of: reason) { _, new in AccessibilityNotification.Announcement(new).post() }
             }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { buyNowButton.fixedSize(horizontal: true, vertical: false); bidButton }
                 VStack(spacing: 8) { bidButton; buyNowButton }
             }
+            // Two stacked buttons at the largest sizes would cover a quarter of the screen.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .padding(8)
             .glassBar(in: RoundedRectangle(cornerRadius: 34, style: .continuous))
             .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
         }
-        // Two stacked buttons at the largest sizes would cover a quarter of the screen.
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .frame(maxWidth: 560)
         .padding(.horizontal, 12)
         .padding(.bottom, 8)

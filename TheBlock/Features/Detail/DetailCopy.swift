@@ -37,6 +37,7 @@ enum DetailCopy {
         switch state.phase {
         case .upcoming: state.currentBid == nil ? "Starting bid" : "Highest pre-bid"
         case .live: state.currentBid == nil ? "Starting bid" : "Current bid"
+        case .ended(.wonByBuyNow): "Bought for"
         case .ended: state.currentBid == nil ? "Starting bid" : "Final bid"
         }
     }
@@ -66,7 +67,9 @@ enum DetailCopy {
         case .notMet:
             ReserveLine(
                 headline: ended ? "Reserve not met" : "Reserve not met yet",
-                detail: "The seller's minimum price \(ended ? "wasn't" : "hasn't been") reached. If bidding ends below it, the seller decides whether to sell."
+                detail: ended
+                    ? "The seller's minimum price wasn't reached."
+                    : "The seller's minimum price hasn't been reached. If bidding ends below it, the seller decides whether to sell."
             )
         case .noReserve:
             ReserveLine(headline: "No reserve", detail: "The highest bid wins, whatever the price.")
@@ -110,18 +113,18 @@ enum DetailCopy {
             let why = state.reserveStatus == .noReserve ? "No reserve, so the highest bid wins." : "Your bid met the reserve."
             return Standing(tone: .winning, headline: "You won at \(final)", detail: "\(title). \(why)")
         case .wonByBuyNow:
-            return Standing(tone: .winning, headline: "Bought now at \(final)", detail: "You used Buy now, so bidding closed for everyone.")
+            return Standing(tone: .winning, headline: "Bought for \(final)", detail: "You used Buy now, so bidding closed for everyone.")
         case .reserveNotMet:
-            return Standing(tone: .ended, headline: "You were high bidder, reserve not met", detail: "Your \(mine) was the top bid. Below the reserve, so the sale is up to the seller.")
+            return Standing(tone: .ended, headline: "You were high bidder, reserve not met", detail: "Your \(mine) was the top bid. Not sold unless the seller accepts.")
         case .lostToHigherBid:
             if state.reserveStatus == .notMet {
-                return Standing(tone: .ended, headline: "Another dealer outbid you", detail: "The top bid was \(final), below the reserve, so the sale is up to the seller. Your bid was \(mine).")
+                return Standing(tone: .ended, headline: "Another dealer outbid you", detail: "The top bid was \(final). Not sold unless the seller accepts. Your bid was \(mine).")
             }
             return Standing(tone: .ended, headline: "Sold to another buyer at \(final)", detail: "You were outbid before it closed. Your bid was \(mine).")
         case .soldToOther:
             return Standing(tone: .ended, headline: "Sold to another buyer at \(final)", detail: "You didn't bid on this one.")
         case .endedReserveNotMet:
-            return Standing(tone: .ended, headline: "Ended, reserve not met", detail: "The top bid of \(final) stayed below the reserve, so it didn't sell.")
+            return Standing(tone: .ended, headline: "Ended, reserve not met", detail: "The top bid of \(final) stayed below the reserve. Not sold unless the seller accepts.")
         case .endedNoBids:
             return Standing(tone: .ended, headline: "Ended with no bids", detail: "Nobody bid on this one.")
         }
@@ -134,7 +137,7 @@ enum DetailCopy {
         case .good: "Better than most cars of its age and mileage."
         case .average: "Expected wear for its age and mileage. Check the damage notes below."
         case .belowAverage: "More wear than expected. Read the report and damage notes closely."
-        case .heavyDamage: "Heavy damage. Expect major repairs."
+        case .heavyDamage: "Expect major repairs."
         }
     }
 

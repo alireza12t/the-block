@@ -99,7 +99,89 @@ struct DetailCopyTests {
         #expect(DetailCopy.endedStanding(for: other, title: "x", locale: Locale(identifier: "en_CA"))?.headline == "Ended, reserve not met")
 
         let bought = state(try vehicle(), actions: [.buyNow(vehicleID: "v1", at: live)], at: after)
-        #expect(DetailCopy.endedStanding(for: bought, title: "x", locale: Locale(identifier: "en_CA"))?.headline == "Bought now at $50,000")
+        #expect(DetailCopy.endedStanding(for: bought, title: "x", locale: Locale(identifier: "en_CA"))?.headline == "Bought for $50,000")
+    }
+}
+
+@Suite("Detail copy, ended and upcoming")
+struct DetailCopyEndedTests {
+    private let after = window.endsAt.addingTimeInterval(1)
+    private let en = Locale(identifier: "en_CA")
+
+    @Test func reserveNotMetEndedSaysNotSoldUnlessSellerAccepts() throws {
+        let car = try vehicle(current: 20_000)
+        let mine = state(car, actions: [.bid(vehicleID: "v1", amount: 20_100, at: live)], at: after)
+        #expect(mine.outcome == .reserveNotMet)
+        let standing = DetailCopy.endedStanding(for: mine, title: "x", locale: en)
+        #expect(standing?.headline == "You were high bidder, reserve not met")
+        #expect(standing?.detail == "Your $20,100 was the top bid. Not sold unless the seller accepts.")
+    }
+
+    @Test func lostToHigherBidBothReserveBranches() throws {
+        let below = try vehicle(reserve: 90_000, current: 20_000)
+        let rivalReply = RivalBid(amount: 20_200, at: live.addingTimeInterval(5))
+        struct Rival: RivalBidding {
+            let bid: RivalBid
+            func reply(toBuyerBid amount: Int, placedAt: Date, vehicle: Vehicle, window: AuctionWindow) -> RivalBid? { bid }
+        }
+        let lostBelow = LotState.derive(
+            vehicle: below, window: window, actions: [.bid(vehicleID: "v1", amount: 20_100, at: live)],
+            rival: Rival(bid: rivalReply), now: after
+        )
+        #expect(lostBelow.outcome == .lostToHigherBid)
+        #expect(DetailCopy.endedStanding(for: lostBelow, title: "x", locale: en)?.headline == "Another dealer outbid you")
+        #expect(DetailCopy.endedStanding(for: lostBelow, title: "x", locale: en)?.detail?.contains("Not sold unless the seller accepts.") == true)
+
+        let met = try vehicle(reserve: 20_150, current: 20_000)
+        let lostMet = LotState.derive(
+            vehicle: met, window: window, actions: [.bid(vehicleID: "v1", amount: 20_100, at: live)],
+            rival: Rival(bid: rivalReply), now: after
+        )
+        #expect(lostMet.outcome == .lostToHigherBid)
+        #expect(DetailCopy.endedStanding(for: lostMet, title: "x", locale: en)?.headline == "Sold to another buyer at $20,200")
+    }
+
+    @Test func soldToOtherAndEndedReserveNotMet() throws {
+        let sold = state(try vehicle(reserve: 15_000), at: after)
+        #expect(sold.outcome == .soldToOther)
+        #expect(DetailCopy.endedStanding(for: sold, title: "x", locale: en)?.headline == "Sold to another buyer at $20,000")
+        let unmet = state(try vehicle(reserve: 90_000), at: after)
+        #expect(DetailCopy.endedStanding(for: unmet, title: "x", locale: en)?.detail?.contains("Not sold unless the seller accepts.") == true)
+    }
+
+    @Test func outbidTextOnALiveLot() throws {
+        struct Rival: RivalBidding {
+            func reply(toBuyerBid amount: Int, placedAt: Date, vehicle: Vehicle, window: AuctionWindow) -> RivalBid? {
+                RivalBid(amount: amount + 100, at: placedAt.addingTimeInterval(5))
+            }
+        }
+        let outbid = LotState.derive(
+            vehicle: try vehicle(), window: window, actions: [.bid(vehicleID: "v1", amount: 20_100, at: live)],
+            rival: Rival(), now: live.addingTimeInterval(60)
+        )
+        let standing = DetailCopy.liveStanding(for: outbid, locale: en)
+        #expect(standing?.headline == "You've been outbid")
+        #expect(standing?.detail == "Another dealer bid $20,200. Your bid was $20,100.")
+    }
+
+    @Test func upcomingPreBids() throws {
+        let pre = state(try vehicle(bids: 3), at: start.addingTimeInterval(-3600))
+        #expect(DetailCopy.priceLabel(for: pre) == "Highest pre-bid")
+        #expect(DetailCopy.bidSummary(for: pre, locale: en) == "3 pre-bids · opened at $10,000")
+        let none = state(try vehicle(current: nil, bids: 0), at: start.addingTimeInterval(-3600))
+        #expect(DetailCopy.priceLabel(for: none) == "Starting bid")
+        #expect(DetailCopy.bidSummary(for: none) == "No bids yet")
+    }
+
+    @Test func endedReserveLines() {
+        #expect(DetailCopy.reserve(.met, ended: true).headline == "Reserve met")
+        #expect(DetailCopy.reserve(.noReserve, ended: true).headline == "No reserve")
+        #expect(DetailCopy.reserve(.notMet, ended: true).detail == "The seller's minimum price wasn't reached.")
+    }
+
+    @Test func buyNowWinLabel() throws {
+        let bought = state(try vehicle(), actions: [.buyNow(vehicleID: "v1", at: live)], at: after)
+        #expect(DetailCopy.priceLabel(for: bought) == "Bought for")
     }
 }
 
@@ -152,6 +234,7 @@ struct BidBarModelTests {
         let car = try vehicle(buyNow: 20_100, current: 20_000)
         let model = BidBarModel.make(state: state(car), isOnline: true, requestInFlight: false)
         #expect(model?.canBid == false)
+        #expect(model?.reason == "Bids can't go higher. Use Buy now.")
         #expect(model?.canBuyNow == true)
     }
 }

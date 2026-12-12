@@ -20,7 +20,15 @@ struct VehicleDetailView: View {
     @State private var presentedSheet: DetailSheet?
 
     var body: some View {
-        let state = store.state(for: vehicle)
+        // Not `state(for:)`: its fallback reads the clock, which would redraw this whole screen every second.
+        if let state = store.state(forVehicleID: vehicle.id) {
+            content(state)
+        } else {
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(BlockColor.background)
+        }
+    }
+
+    private func content(_ state: LotState) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if !store.isOnline { DetailOfflineNotice() }
