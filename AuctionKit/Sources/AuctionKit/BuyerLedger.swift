@@ -1,7 +1,7 @@
 import Foundation
 
 /// Everything the app saves: the time anchor and the buyer's actions, in the order they were accepted.
-/// Pure data. Reading and writing the file is the store's job.
+/// Pure data. `AuctionBackend` decides when it is written, and the app's `LedgerStore` reads and writes the file.
 public struct BuyerLedger: Codable, Sendable, Hashable {
     public var anchor: Date
     public private(set) var actions: [BuyerAction]
