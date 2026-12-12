@@ -1,12 +1,7 @@
 import AuctionKit
 import SwiftUI
 
-/// Which sheet the bid bar opens.
-///
-/// SEAM FOR TASK 9 (bid and buy now): the bar's buttons only set `presentedSheet`. The `.sheet(item:)`
-/// in `VehicleDetailView` shows `DetailSheetPlaceholder` for now. Task 9 replaces that one view with
-/// `BidSheet` for `.bid` and `BuyNowSheet` for `.buyNow` (both get `vehicle`), and shows the result
-/// banner at the top of this screen. Nothing else in the detail feature needs to change.
+/// Which sheet the bid bar opens. The bar's buttons only set `presentedSheet`; the sheets live in `Features/Bid`.
 enum DetailSheet: String, Identifiable {
     case bid, buyNow
     var id: String { rawValue }
@@ -17,7 +12,10 @@ struct VehicleDetailView: View {
     let vehicle: Vehicle
 
     @Environment(AuctionStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var presentedSheet: DetailSheet?
+    /// Holds the bid in progress and the result banner, so a result isn't lost if the sheet goes away.
+    @State private var bidFlow = BidFlow(minimumSendingTime: LaunchConfiguration.current.sendingTime)
 
     var body: some View {
         // Not `state(for:)`: its fallback reads the clock, which would redraw this whole screen every second.
@@ -58,7 +56,7 @@ struct VehicleDetailView: View {
         .navigationTitle(DetailCopy.name(of: vehicle))
         #endif
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let model = BidBarModel.make(state: state, isOnline: store.isOnline, requestInFlight: store.inFlight[vehicle.id] != nil) {
+            if let model = BidBarModel.make(state: state, isOnline: store.isOnline, requestInFlight: store.inFlight[vehicle.id] != nil || bidFlow.isSubmitting, resultBannerShowing: bidFlow.banner != nil) {
                 DetailBidBar(
                     model: model,
                     onBid: { presentedSheet = .bid },
@@ -67,8 +65,39 @@ struct VehicleDetailView: View {
                 .frame(maxWidth: .infinity)
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let banner = bidFlow.banner {
+                BidResultBannerView(banner: banner) { bidFlow.dismissBanner() }
+                    .frame(maxWidth: 640)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(reduceMotion ? nil : .snappy, value: bidFlow.banner)
         .sheet(item: $presentedSheet) { sheet in
-            DetailSheetPlaceholder(sheet: sheet, vehicle: vehicle)
+            switch sheet {
+            case .bid: BidSheet(vehicle: vehicle, flow: bidFlow) { presentedSheet = nil }
+            case .buyNow: BuyNowSheet(vehicle: vehicle, flow: bidFlow) { presentedSheet = nil }
+            }
+        }
+        .onChange(of: state) { _, new in bidFlow.reconcile(with: new) }
+        .onChange(of: bidFlow.banner) { _, banner in
+            if let banner { announce(banner) }
+        }
+        .sensoryFeedback(trigger: bidFlow.banner) { _, new in
+            guard let new else { return nil }
+            return new.kind == .success ? .success : .error
+        }
+    }
+
+    /// One announcement per result. The sheet has just closed, so give VoiceOver a moment to settle.
+    private func announce(_ banner: BidResultBanner) {
+        let message = banner.message
+        Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            AccessibilityNotification.Announcement(message).post()
         }
     }
 
@@ -87,31 +116,5 @@ struct VehicleDetailView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// Stands in for the bid and buy now sheets until task 9.
-private struct DetailSheetPlaceholder: View {
-    let sheet: DetailSheet
-    let vehicle: Vehicle
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            ContentUnavailableView(
-                sheet == .bid ? "Bid sheet" : "Buy now",
-                systemImage: sheet == .bid ? "hammer" : "cart",
-                description: Text("Coming in the next step.")
-            )
-            .navigationTitle(DetailCopy.name(of: vehicle))
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
-        }
-        #if os(macOS)
-        .frame(minWidth: 380, minHeight: 280)
-        #endif
-        .presentationDetents([.medium])
     }
 }

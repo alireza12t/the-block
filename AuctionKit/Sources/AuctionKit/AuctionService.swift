@@ -101,7 +101,7 @@ public enum AuctionServiceError: Error, Sendable, Hashable {
     }
 
     private static func dollars(_ amount: Int) -> String {
-        amount.formatted(.currency(code: "CAD").precision(.fractionLength(0)))
+        AuctionFormat.price(amount)
     }
 }
 
