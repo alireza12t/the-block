@@ -14,14 +14,12 @@ struct InventoryResults {
             phase: { states[$0.id]?.phase.kind ?? .ended },
             window: { windows[$0.id] ?? AuctionWindow(startsAt: .distantPast, endsAt: .distantPast) },
             currentPrice: { vehicle in states[vehicle.id].map { $0.currentBid ?? $0.startingBid } ?? vehicle.startingBid },
-            reserveMetOrNone: { states[$0.id]?.reserveStatus != .notMet }
+            reserveMetOrNone: { states[$0.id]?.reserveStatus != .notMet },
+            buyNowInPlay: { states[$0.id]?.buyNowPriceInPlay != nil }
         )
         var everyPhase = query
         everyPhase.phase = nil
-        // Buy now is judged from the lot's state (not taken, not passed), not from the static price.
-        everyPhase.hasBuyNow = false
-        var all = everyPhase.results(from: vehicles, lookups: lookups)
-        if query.hasBuyNow { all = all.filter { states[$0.id]?.buyNowPriceInPlay != nil } }
+        let all = everyPhase.results(from: vehicles, lookups: lookups)
 
         var counts: [AuctionPhase: Int] = [.live: 0, .upcoming: 0, .ended: 0]
         for vehicle in all { counts[lookups.phase(vehicle), default: 0] += 1 }

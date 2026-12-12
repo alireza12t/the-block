@@ -97,6 +97,29 @@ struct InventoryQueryTests {
         #expect(run(InventoryQuery(hasBuyNow: true)).count == 39)
     }
 
+    @Test func hasBuyNowUsesTheLookup() {
+        let none = InventoryQuery(hasBuyNow: true).results(
+            from: vehicles,
+            lookups: InventoryQuery.Lookups(phase: { _ in .live }, window: { _ in AuctionWindow(startsAt: Date(), endsAt: Date()) }, buyNowInPlay: { _ in false })
+        )
+        #expect(none.isEmpty)
+        let taken = vehicles.first { $0.buyNowPrice != nil }!
+        let inPlay = InventoryQuery(hasBuyNow: true).results(
+            from: vehicles,
+            lookups: InventoryQuery.Lookups(
+                phase: { _ in .live },
+                window: { _ in AuctionWindow(startsAt: Date(), endsAt: Date()) },
+                buyNowInPlay: { $0.buyNowPrice != nil && $0.id != taken.id }
+            )
+        )
+        #expect(inPlay.count == 38)
+        #expect(!inPlay.contains { $0.id == taken.id })
+    }
+
+    @Test func onlyThePriceSortsUsePrice() {
+        #expect(InventoryQuery.SortOrder.allCases.filter(\.usesPrice) == [.priceLowToHigh, .priceHighToLow])
+    }
+
     @Test func reserveMetOrNoneUsesTheLookup() {
         let none = run(InventoryQuery(reserveMetOrNone: true), reserveMet: { _ in false })
         #expect(none.isEmpty)

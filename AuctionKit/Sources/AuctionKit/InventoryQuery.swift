@@ -12,6 +12,9 @@ public struct InventoryQuery: Sendable, Equatable {
 
         public var id: String { rawValue }
 
+        /// The price sorts are the only ones that read `Lookups.currentPrice`.
+        public var usesPrice: Bool { self == .priceLowToHigh || self == .priceHighToLow }
+
         public var title: String {
             switch self {
             case .endingSoonest: "Ending soonest"
@@ -30,6 +33,8 @@ public struct InventoryQuery: Sendable, Equatable {
         public var currentPrice: @Sendable (Vehicle) -> Int
         /// True when the reserve is met, or the lot has no reserve.
         public var reserveMetOrNone: @Sendable (Vehicle) -> Bool
+        /// True when the buyer can still take Buy now (not bought, not passed by the bidding).
+        public var buyNowInPlay: @Sendable (Vehicle) -> Bool
 
         public init(
             phase: @escaping @Sendable (Vehicle) -> AuctionPhase,
@@ -38,12 +43,14 @@ public struct InventoryQuery: Sendable, Equatable {
             reserveMetOrNone: @escaping @Sendable (Vehicle) -> Bool = { vehicle in
                 guard let reserve = vehicle.reservePrice else { return true }
                 return (vehicle.currentBid ?? 0) >= reserve
-            }
+            },
+            buyNowInPlay: @escaping @Sendable (Vehicle) -> Bool = { $0.buyNowPrice != nil }
         ) {
             self.phase = phase
             self.window = window
             self.currentPrice = currentPrice
             self.reserveMetOrNone = reserveMetOrNone
+            self.buyNowInPlay = buyNowInPlay
         }
     }
 
@@ -88,7 +95,7 @@ public struct InventoryQuery: Sendable, Equatable {
             if let phase, lookups.phase(vehicle) != phase { return false }
             if !styles.isEmpty, !styles.contains(Self.normalize(vehicle.bodyStyle)) { return false }
             if cleanTitleOnly, Self.normalize(vehicle.titleStatus) != "clean" { return false }
-            if hasBuyNow, vehicle.buyNowPrice == nil { return false }
+            if hasBuyNow, !lookups.buyNowInPlay(vehicle) { return false }
             if reserveMetOrNone, !lookups.reserveMetOrNone(vehicle) { return false }
             return tokens.isEmpty || Self.matches(vehicle, tokens: tokens)
         }
