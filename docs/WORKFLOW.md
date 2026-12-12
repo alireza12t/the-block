@@ -25,3 +25,4 @@ Working log, filled in as we go. Times are UTC.
 | 18:25 | Fix pass, 11 tasks | Lead (Opus) | Decisions 17 to 19 |
 | 18:36 | Alireza asks for onboarding plus a Settings toggle to balance older and younger dealers. New board 5 on the canvas, plan and tasks 7 and 10 updated | Alireza, Lead (Opus) | Lead first argued for no mode switch; Alireza chose onboarding + toggle |
 | 18:44 | Alireza approves the plan and asks for a realistic simulated network (variable delays, failures, loading and error states). Folded into tasks 5, 7, 9 and 10. Phase 2 starts | Alireza, Lead (Opus) | |
+| 18:47 | Plan merged to main. Task 1 (scaffold and CI) started in its own worktree | Builder (Sonnet) | |
