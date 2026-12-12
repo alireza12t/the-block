@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Color tokens</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 900px; height: 900px; box-sizing: border-box; padding: 28px; display: flex; flex-direction: column; gap: 14px; background: #FFFFFF; color: #111827; font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif">
+  <h1 style="margin: 0; font-size: 26px">Color tokens</h1>
+  <p style="margin: 0; font-size: 14px; color: #4B5563; line-height: 20px">Every status has an icon and a word, so color is never the only signal. Pairs that must be told apart (Live vs Ending soon, Winning vs Outbid) also differ in fill style or lightness. Ratios are WCAG contrast for the text on its own fill. These become asset catalog colors with Any and Dark appearances.</p>
+  <div style="display: grid; grid-template-columns: 170px repeat(2, minmax(0, 1fr)); gap: 6px 12px; align-items: center; font-size: 13px">
+    <strong>Token</strong><strong>Light</strong><strong>Dark</strong>
+    <sc-for list="{{rows}}" as="r" hint-placeholder-count="12">
+      <span style="font-weight: 600">{{r.name}}</span>
+      <span style="height: 36px; border-radius: 8px; padding: 0 10px; display: flex; align-items: center; justify-content: space-between; background: {{r.lBg}}; color: {{r.lInk}}; border: 1.5px solid {{r.lLine}}; font-weight: 600">{{r.label}}<span style="font-weight: 400">{{r.lNote}}</span></span>
+      <span style="height: 36px; border-radius: 8px; padding: 0 10px; display: flex; align-items: center; justify-content: space-between; background: {{r.dBg}}; color: {{r.dInk}}; border: 1.5px solid {{r.dLine}}; font-weight: 600">{{r.label}}<span style="font-weight: 400">{{r.dNote}}</span></span>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":900,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const r = (name, label, l, d) => ({ name, label,
+      lBg: l[0], lInk: l[1], lNote: l[2], lLine: l[3] || l[0],
+      dBg: d[0], dInk: d[1], dNote: d[2], dLine: d[3] || d[0] });
+    const rows = [
+      r('Text on card', 'Aa primary', ['#FFFFFF', '#111827', '17.7', '#D1D5DB'], ['#1C1C1E', '#F5F5F7', '16.3', '#38383A']),
+      r('Secondary text', 'Aa secondary', ['#FFFFFF', '#4B5563', '7.6', '#D1D5DB'], ['#1C1C1E', '#AEAEB2', '7.7', '#38383A']),
+      r('Accent / link', 'Bid $34,100', ['#0B5FD3', '#FFFFFF', '5.9'], ['#5AA2FF', '#000000', '8.1']),
+      r('Live', '● LIVE', ['#14532D', '#FFFFFF', '9.1'], ['#166534', '#FFFFFF', '7.1']),
+      r('Ending soon (under 5 min)', '⧗ ENDING SOON', ['#FBBF24', '#111827', '10.6'], ['#FBBF24', '#111827', '10.6']),
+      r('Upcoming', '◷ STARTS IN', ['#E0E7FF', '#312E81', '10+'], ['#27306B', '#DDE3FF', '9+']),
+      r('Ended (outline)', '⚑ ENDED', ['#FFFFFF', '#374151', '10+', '#374151'], ['#1C1C1E', '#AEAEB2', '7.7', '#AEAEB2']),
+      r('Winning (filled)', '✓ WINNING', ['#0B5FD3', '#FFFFFF', '5.9'], ['#5AA2FF', '#000000', '8.1']),
+      r('Outbid / warning', '⚠ Outbid', ['#FFF7ED', '#7C2D12', '8.8', '#B45309'], ['#2A1F0A', '#FBBF24', '9.7', '#7C5A12']),
+      r('Error', '⚠ Below minimum', ['#FFFFFF', '#B91C1C', '6.5', '#B91C1C'], ['#1C1C1E', '#F87171', '6.2', '#F87171']),
+      r('Reserve met', '✓ Reserve met', ['#FFFFFF', '#15803D', '5.0', '#D1D5DB'], ['#1C1C1E', '#4ADE80', '9.8', '#38383A']),
+      r('Control border (3:1)', 'Chip outline', ['#FFFFFF', '#111827', '3.3 line', '#8E8E93'], ['#1C1C1E', '#F5F5F7', '3.4 line', '#6E6E73'])
+    ];
+    return { rows };
+  }
+}
+</script>
+</body>
+</html>

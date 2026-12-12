@@ -1,0 +1,27 @@
+# How AI was used
+
+Working log, filled in as we go. Times are UTC.
+
+## Phase 1: plan
+
+| Time | Step | Who / model | Result |
+|---|---|---|---|
+| 17:46 | Brief from Alireza, phases and checkpoints | Alireza | |
+| 17:47 | Fork, clone, read spec and data | Lead (Opus) | 200 vehicles; 60 have no reserve, 161 no buy now, 112 no bids yet |
+| 17:47 | Competitor research (OPENLANE, ACV, Copart, Manheim, eBay) | Research agent (Sonnet) | docs/RESEARCH.md. Could not open native apps, UI claims marked inferred |
+| 17:48 | Mockups in a Claude design canvas | Lead (Opus) | First 8 artboards, light and dark |
+| 17:51 | Alireza adds: balance older traditional dealers and young tech-forward ones | Alireza | Persona note on the canvas and in PLAN.md |
+| 17:53 | UI/UX and accessibility review, cold | Reviewer (Fable) | Failed 6 must-fix items, see PLAN.md Mockups section |
+| 17:58 | Fix pass on the mockups | Lead (Opus) | Most must-fix items fixed, 11 artboards. Open items listed in PLAN.md |
+| 18:00 | Advisor check of the lead's work | Advisor | Caught: competitor UI never actually looked at, iPad/Mac board missed the fixes, docs overclaimed, layout overflow |
+| 18:00 | Gap check of the brief against the spec, asked for by Alireza | Coordinator's advisor | SVG image risk (confirmed with curl), nullables, submission details. Added to PLAN.md |
+| 18:01 | Looked at real OPENLANE Canada and Copart App Store screenshots | Lead (Opus), in-app browser | Added status segmented control and watch heart |
+| 18:10 | Alireza: use Liquid Glass; asked what else was missed; iOS 18 minimum with newer features gated; wants SF Symbols animations | Alireza | Mockups moved to Liquid Glass, design checklist written, decision 12 |
+| 18:12 | Second cold review of mockups, plan and checklist | Reviewer (Fable) | Failed again: stale demo after a day, missing ended outcomes, watch heart with no list, three status models, two search models, glass holding text, three taps to bid, rival on timers, scope 8+ hours vs 3 to 4 |
+| 18:15 | Fix pass | Lead (Opus) | Decisions 5, 6, 10, 13 to 16. One scripted edit deleted most of the iPad/Mac board by mistake; restored from the canvas history |
+| 18:19 | Alireza approves the mockups and accepts going past 3 to 4 hours for quality | Alireza | |
+| 18:20 | Architecture and first task list (9 tasks) | Lead (Opus) | |
+| 18:21 | Cold plan review, a different model from the planner | Reviewer (Fable) | 8 must-fix items: auction length vs re-anchor, rival with no ceiling on 45 lots, unstable hash, JSON location vs package tests, project file conflicts, Xcode 26 claim unverified, task 2 and 3 overlap, shell too late. Measured the data and the toolchain |
+| 18:25 | Fix pass, 11 tasks | Lead (Opus) | Decisions 17 to 19 |
+| 18:36 | Alireza asks for onboarding plus a Settings toggle to balance older and younger dealers. New board 5 on the canvas, plan and tasks 7 and 10 updated | Alireza, Lead (Opus) | Lead first argued for no mode switch; Alireza chose onboarding + toggle |
+| 18:44 | Alireza approves the plan and asks for a realistic simulated network (variable delays, failures, loading and error states). Folded into tasks 5, 7, 9 and 10. Phase 2 starts | Alireza, Lead (Opus) | |

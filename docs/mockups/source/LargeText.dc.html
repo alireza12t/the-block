@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inventory at the largest text size</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F2F2F7; color: #111827; font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; overflow: hidden; display: flex; flex-direction: column">
+  <div style="padding: 56px 16px 8px; display: flex; flex-direction: column; gap: 10px">
+    <h1 style="margin: 0; font-size: 44px; font-weight: 700; line-height: 50px">Inventory</h1>
+    <div style="font-size: 20px; color: #4B5563; line-height: 26px">Rows stack. Nothing truncates. Scrolls past the fold.</div>
+  </div>
+  <div style="flex: 1; overflow: hidden; padding: 8px 16px 0; display: flex; flex-direction: column; gap: 14px">
+    <article aria-label="Live, 12 minutes left. 2023 Ram 1500 Laramie. 58,993 kilometres, Surrey, B C. Grade 3.8, average. Clean title. Current bid 34,000 dollars, 9 bids. Reserve not met." style="padding: 14px; border-radius: 16px; background: #FFFFFF; display: flex; flex-direction: column; gap: 8px">
+      <span style="align-self: flex-start; font-size: 22px; font-weight: 700; padding: 4px 10px; border-radius: 8px; background: #14532D; color: #FFFFFF">● LIVE · 12m 40s</span>
+      <div style="font-size: 28px; font-weight: 600; line-height: 34px">2023 Ram 1500 Laramie</div>
+      <div style="font-size: 22px; line-height: 28px; color: #4B5563">58,993 km<br>Surrey, BC<br>Grade 3.8, Average</div>
+      <div style="font-size: 32px; font-weight: 700; line-height: 38px">$34,000</div>
+      <div style="font-size: 22px; line-height: 28px; color: #4B5563">9 bids · ○ Reserve not met</div>
+    </article>
+    <article aria-label="Ending soon, 3 minutes left. 2016 Jeep Wrangler Sahara. Current bid 12,000 dollars, 17 bids. Reserve met." style="padding: 14px; border-radius: 16px; background: #FFFFFF; display: flex; flex-direction: column; gap: 8px">
+      <span style="align-self: flex-start; font-size: 22px; font-weight: 700; padding: 4px 10px; border-radius: 8px; background: #FBBF24; color: #111827">⧗ ENDING SOON · 3m 12s</span>
+      <div style="font-size: 28px; font-weight: 600; line-height: 34px">2016 Jeep Wrangler Sahara</div>
+      <div style="font-size: 22px; line-height: 28px; color: #4B5563">246,033 km<br>Vaughan, ON<br>Grade 2.0, Below average</div>
+      <div style="font-size: 32px; font-weight: 700; line-height: 38px">$12,000</div>
+    </article>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

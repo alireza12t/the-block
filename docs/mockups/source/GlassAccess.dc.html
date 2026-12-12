@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Glass and accessibility settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1280px; height: 600px; box-sizing: border-box; padding: 28px; display: flex; flex-direction: column; gap: 16px; background: #FFFFFF; color: #111827; font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif">
+  <div style="display: flex; flex-direction: column; gap: 4px">
+    <h1 style="margin: 0; font-size: 26px">Liquid Glass, and what it turns into</h1>
+    <span style="font-size: 14px; color: #4B5563; line-height: 20px">Glass is only for the control layer: tab bar, search, back and watch buttons, the bid bar and sheets. Cards, prices and specs stay solid. With system materials, iOS and macOS switch automatically when the buyer turns these settings on.</span>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px">
+    <sc-for list="{{modes}}" as="m" hint-placeholder-count="3">
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <strong style="font-size: 15px">{{m.name}}</strong>
+        <div style="height: 200px; border-radius: 20px; position: relative; overflow: hidden; background: #F2F2F7">
+          <div style="position: absolute; left: 12px; right: 12px; top: 12px; padding: 12px; border-radius: 14px; background: #FFFFFF; display: flex; flex-direction: column; gap: 4px">
+            <span style="align-self: flex-start; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: #14532D; color: #FFFFFF">● LIVE · 12m 40s</span>
+            <strong style="font-size: 15px">2023 Ram 1500 Laramie</strong>
+            <span style="font-size: 13px; color: #4B5563">58,993 km · Surrey, BC · Grade 3.8 Average</span>
+            <strong style="font-size: 17px">$34,000</strong>
+          </div>
+          <div style="position: absolute; left: 12px; right: 12px; bottom: 14px; padding: 6px; border-radius: 30px; display: flex; gap: 6px; align-items: center; background: {{m.bg}}; backdrop-filter: {{m.blur}}; border: {{m.border}}; box-shadow: 0 6px 18px rgba(0,0,0,0.14)">
+            <span style="flex: none; padding: 0 14px; height: 44px; border-radius: 22px; display: flex; align-items: center; background: {{m.secondary}}; font-size: 14px; font-weight: 600">Buy now</span>
+            <span style="flex: 1; height: 44px; border-radius: 22px; display: flex; align-items: center; justify-content: center; background: #0B5FD3; color: #FFFFFF; font-size: 15px; font-weight: 600">Bid $34,100</span>
+          </div>
+        </div>
+        <span style="font-size: 13px; color: #4B5563; line-height: 18px">{{m.note}}</span>
+      </div>
+    </sc-for>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px">
+    <section aria-label="Title warning" style="padding: 14px; border-radius: 14px; background: #FFF7ED; border: 2px solid #B45309; display: flex; gap: 10px; align-items: flex-start">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#92400E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 3l10 18H2z"></path><path d="M12 10v5M12 18v.5"></path></svg>
+      <span style="font-size: 15px; line-height: 21px; color: #7C2D12"><strong>Salvage title.</strong> Declared a total loss by an insurer. Can't be registered for the road in most provinces until rebuilt and inspected. Shown right under the price on salvage and rebuilt cars, not down in the specs.</span>
+    </section>
+    <section aria-label="Damage notes, none" style="padding: 14px; border-radius: 14px; background: #F2F2F7; display: flex; gap: 10px; align-items: flex-start">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#15803D" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><circle cx="12" cy="12" r="9"></circle><path d="M8 12l3 3 5-6"></path></svg>
+      <span style="font-size: 15px; line-height: 21px"><strong>No damage reported.</strong> <span style="color: #4B5563">The seller listed no damage notes. 68 of the 200 cars look like this, so the section never just disappears.</span></span>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":600}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const modes = [
+      { name: 'Default: Liquid Glass', bg: 'rgba(255,255,255,0.62)', blur: 'blur(18px) saturate(180%)', border: '1px solid rgba(255,255,255,0.85)', secondary: 'rgba(0,0,0,0.07)', note: 'Translucent bar floats over the list. Text on it is dark ink, never on the blurry content alone.' },
+      { name: 'Reduce Transparency on', bg: '#F2F2F7', blur: 'none', border: '1px solid #D1D5DB', secondary: '#E3E3E8', note: 'The bar turns solid. Same layout, nothing moves.' },
+      { name: 'Increase Contrast on', bg: '#FFFFFF', blur: 'none', border: '2px solid #111827', secondary: '#FFFFFF; border: 1.5px solid #111827', note: 'Solid with a dark outline, so every edge reads clearly.' }
+    ];
+    return { modes };
+  }
+}
+</script>
+</body>
+</html>

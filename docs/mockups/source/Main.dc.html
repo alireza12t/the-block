@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inventory list</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#0B5FD3}a:hover{color:#084AA6}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; display: flex; flex-direction: column; background: {{t.bg}}; color: {{t.ink}}; font-family: -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif; overflow: hidden">
+  <div style="padding: 56px 16px 8px; display: flex; flex-direction: column; gap: 12px">
+    <div style="display: flex; align-items: flex-end; justify-content: space-between">
+      <h1 style="margin: 0; font-size: 34px; font-weight: 700; letter-spacing: -0.4px">Inventory</h1>
+      <button style="height: 44px; padding: 0 14px; border: 1px solid {{t.glassLine}}; border-radius: 22px; background: {{t.glass}}; backdrop-filter: blur(18px) saturate(180%); box-shadow: 0 4px 16px rgba(0,0,0,0.10); color: {{t.ink}}; font: 600 15px -apple-system, Inter, sans-serif; display: flex; align-items: center; gap: 6px">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"></path></svg>
+        Ending soonest
+      </button>
+    </div>
+    <label style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border-radius: 22px; background: {{t.field}}; color: {{t.ink2}}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+      <input placeholder="Make, model, VIN or lot" aria-label="Search inventory" style="flex: 1; border: 0; background: transparent; font: 17px -apple-system, Inter, sans-serif; color: {{t.ink}}; outline: none">
+    </label>
+    <div role="radiogroup" aria-label="Auction status" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 2px; border-radius: 10px; background: {{t.field}}">
+      <button role="radio" aria-checked="true" style="height: 40px; border: 0; border-radius: 8px; background: {{t.card}}; color: {{t.ink}}; font: 600 15px -apple-system, Inter, sans-serif">Live</button>
+      <button role="radio" aria-checked="false" style="height: 40px; border: 0; border-radius: 8px; background: transparent; color: {{t.ink}}; font: 500 15px -apple-system, Inter, sans-serif">Upcoming</button>
+      <button role="radio" aria-checked="false" style="height: 40px; border: 0; border-radius: 8px; background: transparent; color: {{t.ink}}; font: 500 15px -apple-system, Inter, sans-serif">Ended</button>
+    </div>
+    <div style="display: flex; gap: 8px; overflow: hidden">
+      <button style="flex: none; height: 44px; padding: 0 14px; border-radius: 22px; border: 0; background: {{t.ink}}; color: {{t.bg}}; font: 600 14px -apple-system, Inter, sans-serif; display: flex; align-items: center; gap: 6px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"></path></svg>Filters · 2</button>
+      <button style="flex: none; height: 44px; padding: 0 14px; border-radius: 22px; border: 1.5px solid {{t.chipLine}}; background: {{t.card}}; color: {{t.ink}}; font: 500 14px -apple-system, Inter, sans-serif">Clean title</button>
+      <button style="flex: none; height: 44px; padding: 0 14px; border-radius: 22px; border: 1.5px solid {{t.chipLine}}; background: {{t.card}}; color: {{t.ink}}; font: 500 14px -apple-system, Inter, sans-serif">Buy now</button>
+      <button style="flex: none; height: 44px; padding: 0 14px; border-radius: 22px; border: 1.5px solid {{t.chipLine}}; background: {{t.card}}; color: {{t.ink}}; font: 500 14px -apple-system, Inter, sans-serif">Ontario</button>
+    </div>
+    <div style="font-size: 13px; color: {{t.ink2}}">Live · 2 filters: SUV and truck</div>
+  </div>
+  <div style="flex: 1; overflow: hidden; padding: 4px 16px 0; display: flex; flex-direction: column; gap: 10px">
+    <sc-for list="{{cars}}" as="c" hint-placeholder-count="4">
+      <div style="display: flex; gap: 12px; padding: 12px; border-radius: 14px; background: {{t.card}}">
+        <div style="flex: none; width: 104px; height: 78px; border-radius: 8px; background: {{t.photo}}; color: {{t.ink2}}; display: flex; align-items: center; justify-content: center">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15v-3l2-5h14l2 5v3"></path><path d="M3 15h18v2H3z"></path><circle cx="7" cy="17" r="1.6"></circle><circle cx="17" cy="17" r="1.6"></circle></svg>
+        </div>
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px">
+            <span style="font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: {{c.pillBg}}; color: {{c.pillInk}}; white-space: nowrap">{{c.status}}</span>
+            <span style="font-size: 12px; color: {{t.ink2}}">Lot {{c.lot}}</span>
+          </div>
+          <div style="font-size: 16px; font-weight: 600; line-height: 20px">{{c.title}}</div>
+          <div style="font-size: 13px; color: {{t.ink2}}">{{c.meta}}</div>
+          <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; margin-top: 2px">
+            <span style="font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums">{{c.price}}</span><span style="font-size: 13px; color: {{t.ink2}}">{{c.priceLabel}}</span>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 13px; font-weight: 600">
+            <span style="color: {{c.reserveInk}}">{{c.reserve}}</span><sc-if value="{{c.hasTitleFlag}}" hint-placeholder-val="{{ false }}"><span style="color: {{t.warn}}">{{c.titleFlag}}</span></sc-if>
+          </div>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+  <div style="position: absolute; left: 16px; right: 16px; bottom: 26px; display: flex; gap: 10px; align-items: center">
+    <nav aria-label="Tabs" style="flex: 1; height: 62px; border-radius: 31px; padding: 4px; box-sizing: border-box; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: {{t.glass}}; backdrop-filter: blur(18px) saturate(180%); border: 1px solid {{t.glassLine}}; box-shadow: 0 8px 24px rgba(0,0,0,0.14)">
+      <a href="#" aria-current="page" style="border-radius: 27px; background: {{t.tabOn}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 11px; font-weight: 600; text-decoration: none; color: {{t.accent}}">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>Inventory</a>
+      <a href="MyBids.dc.html" style="position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 11px; font-weight: 500; text-decoration: none; color: {{t.ink}}">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 4l6 6-3 3-6-6zM11 7l-7 7 3 3 7-7M3 21h10"></path></svg>My bids <span aria-label="1 needs attention" style="position: absolute; margin: -34px 0 0 34px; min-width: 18px; height: 18px; border-radius: 9px; background: #B91C1C; color: #FFFFFF; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center">1</span></a>
+    </nav>
+
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = this.props.dark ?? false;
+    const t = dark
+      ? { bg: '#000000', card: '#1C1C1E', field: '#1C1C1E', bar: '#121212', photo: '#2C2C2E', ink: '#F5F5F7', ink2: '#AEAEB2', ink3: '#8E8E93', line: '#38383A', chipLine: '#6E6E73', warn: '#FBBF24', glass: 'rgba(40,40,44,0.62)', glassLine: 'rgba(255,255,255,0.16)', tabOn: 'rgba(255,255,255,0.14)', accent: '#5AA2FF', accentSoft: '#0F2A4D' }
+      : { bg: '#F2F2F7', card: '#FFFFFF', field: '#E3E3E8', bar: '#F9F9FB', photo: '#E5E7EB', ink: '#111827', ink2: '#4B5563', ink3: '#6B7280', line: '#D1D5DB', chipLine: '#8E8E93', warn: '#92400E', glass: 'rgba(255,255,255,0.62)', glassLine: 'rgba(255,255,255,0.85)', tabOn: 'rgba(0,0,0,0.07)', accent: '#0B5FD3', accentSoft: '#E8F0FD' };
+    const live = dark ? ['#166534', '#FFFFFF'] : ['#14532D', '#FFFFFF'];
+    const soon = ['#FBBF24', '#111827'];
+    const up = dark ? ['#27306B', '#DDE3FF'] : ['#E0E7FF', '#312E81'];
+    const met = dark ? '#4ADE80' : '#15803D';
+    const cars = [
+      { status: '⧗ ENDING SOON · 3m 12s', pill: soon, lot: 'A-0036', title: '2016 Jeep Wrangler Sahara', meta: '246,033 km · Vaughan, ON · Grade 2.0 Below average · 3 damage notes', price: '$12,000', priceLabel: '17 bids · Buy now $14,000', reserve: '✓ Reserve met', reserveInk: met },
+      { status: '● LIVE · 12m 40s', pill: live, lot: 'A-0004', title: '2023 Ram 1500 Laramie', meta: '58,993 km · Surrey, BC · Grade 3.8 Average · 1 damage note', price: '$34,000', priceLabel: '9 bids · Buy now $51,500', reserve: '○ Reserve not met', reserveInk: t.ink2 },
+      { status: '● LIVE · 1h 05m', pill: live, lot: 'A-0001', title: '2025 Mazda CX-5 Turbo', meta: '24,534 km · Mississauga, ON · Grade 4.0 Good · No damage noted', price: '$21,000', priceLabel: '11 bids', reserve: '○ Reserve not met', reserveInk: t.ink2 },
+      { status: '● LIVE · 2h 14m', pill: live, lot: 'A-0002', title: '2019 Chevrolet Equinox LS', meta: '126,793 km · London, ON · Grade 2.7 Below average · 2 damage notes', price: '$12,500', priceLabel: '13 bids', reserve: 'No reserve', reserveInk: t.ink2 },
+      { status: '● LIVE · 2h 40m', pill: live, lot: 'A-0006', title: '2021 BMW 3 Series 330i xDrive', meta: '69,042 km · Kelowna, BC · Grade 1.7 Heavy damage · 6 damage notes', price: '$10,500', priceLabel: 'opening bid · no bids yet', reserve: '○ Reserve not met', reserveInk: t.ink2, titleFlag: '⚠ Salvage title' }
+    ].map((c) => ({ ...c, pillBg: c.pill[0], pillInk: c.pill[1], hasTitleFlag: !!c.titleFlag }));
+    return { t, cars };
+  }
+}
+</script>
+</body>
+</html>
