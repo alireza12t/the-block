@@ -18,13 +18,14 @@ struct LaunchConfigurationTests {
     @Test func readsEveryArgument() throws {
         let config = LaunchConfiguration(arguments: [
             "TheBlock", "-networkProfile", "unreliable", "-rival", "off", "-resetLedger",
-            "-fixedNow", "2026-04-03T16:57:00Z", "-skipOnboarding", "-browsingView", "compact",
+            "-fixedNow", "2026-04-03T16:57:00Z", "-skipOnboarding", "-resetWelcome", "-browsingView", "compact",
         ])
         #expect(config.networkProfile == .unreliable)
         #expect(config.rivalEnabled == false)
         #expect(config.resetLedger)
         #expect(config.fixedNow == (try Date("2026-04-03T16:57:00Z", strategy: .iso8601)))
         #expect(config.skipOnboarding)
+        #expect(config.resetWelcome)
         #expect(config.browsingView == .compact)
     }
 

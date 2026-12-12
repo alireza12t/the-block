@@ -484,12 +484,16 @@ private struct ClosureLedgerAccess: LedgerAccess {
 extension AuctionStore {
     /// The app's real store, built from launch arguments.
     static func live(_ configuration: LaunchConfiguration = .current) -> AuctionStore {
-        AuctionStore(
+        // Launch arguments win for that launch. Otherwise what Settings saved last time.
+        let defaults = UserDefaults.standard
+        let savedProfile = defaults.string(forKey: SettingsKey.networkProfile).flatMap(NetworkProfile.init(rawValue:))
+        let savedRival = defaults.object(forKey: SettingsKey.rivalEnabled) as? Bool
+        return AuctionStore(
             clock: configuration.fixedNow.map { FixedClock($0) } ?? SystemClock(),
             ledgerStore: LedgerStore(fileURL: LedgerStore.defaultFileURL(fixedClock: configuration.fixedNow != nil)),
             network: NetworkMonitor(),
-            networkProfile: configuration.networkProfile ?? .realistic,
-            rivalEnabled: configuration.rivalEnabled ?? true,
+            networkProfile: configuration.networkProfile ?? savedProfile ?? .realistic,
+            rivalEnabled: configuration.rivalEnabled ?? savedRival ?? true,
             resetLedger: configuration.resetLedger
         )
     }

@@ -15,6 +15,7 @@ enum BrowsingView: String, CaseIterable, Sendable {
 ///     -resetLedger                 start with an empty ledger
 ///     -fixedNow 2026-04-03T16:57:00Z   freeze the clock (ISO 8601 with a zone)
 ///     -skipOnboarding
+///     -resetWelcome                forget the saved welcome answer, so the welcome screen shows
 ///     -browsingView compact|comfortable
 struct LaunchConfiguration: Equatable, Sendable {
     var networkProfile: NetworkProfile?
@@ -22,6 +23,7 @@ struct LaunchConfiguration: Equatable, Sendable {
     var resetLedger = false
     var fixedNow: Date?
     var skipOnboarding = false
+    var resetWelcome = false
     var browsingView: BrowsingView?
 
     init() {}
@@ -41,7 +43,16 @@ struct LaunchConfiguration: Equatable, Sendable {
         resetLedger = arguments.contains("-resetLedger")
         fixedNow = value(after: "-fixedNow").flatMap(Self.parseDate)
         skipOnboarding = arguments.contains("-skipOnboarding")
+        resetWelcome = arguments.contains("-resetWelcome")
         browsingView = value(after: "-browsingView").flatMap(BrowsingView.init(rawValue:))
+    }
+
+    /// Runs once at launch. A UI test that wants the first-launch screen asks for it here, because
+    /// the saved answers outlive a launch.
+    func applyToDefaults(_ defaults: UserDefaults = .standard) {
+        guard resetWelcome else { return }
+        defaults.removeObject(forKey: WelcomeSetting.storageKey)
+        defaults.removeObject(forKey: BrowsingView.storageKey)
     }
 
     static let current = LaunchConfiguration(arguments: CommandLine.arguments)
