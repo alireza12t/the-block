@@ -1,0 +1,216 @@
+import AuctionKit
+import SwiftUI
+
+/// Status, time left, price, reserve, Buy now price and where the buyer stands. Solid, never glass.
+struct DetailAuctionCard: View {
+    let vehicle: Vehicle
+    let state: LotState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            statusRow
+            if let standing = DetailCopy.endedStanding(for: state, title: DetailCopy.name(of: vehicle)) {
+                StandingBlock(standing: standing)
+            }
+            price
+            if let standing = DetailCopy.liveStanding(for: state) {
+                StandingBlock(standing: standing)
+            }
+            let title = DetailCopy.TitleKind(vehicle.titleStatus)
+            if title.isWarning { DetailTitleWarning(kind: title) }
+            ReserveBlock(line: DetailCopy.reserve(state.reserveStatus, ended: state.outcome != nil), status: state.reserveStatus)
+            buyNowRow
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(BlockColor.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Auction")
+    }
+
+    // MARK: Pieces
+
+    private var statusRow: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline) {
+                StatusBadge(kind: badgeKind)
+                Spacer(minLength: 8)
+                clock
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                StatusBadge(kind: badgeKind)
+                clock
+            }
+        }
+    }
+
+    @ViewBuilder private var clock: some View {
+        switch state.phase {
+        case .live(let endsAt, _): DetailCountdown(prefix: "Ends in", target: endsAt)
+        case .upcoming(let startsAt): DetailCountdown(prefix: "Opens in", target: startsAt)
+        case .ended: EmptyView()
+        }
+    }
+
+    private var badgeKind: StatusKind {
+        switch state.phase {
+        case .live(_, let endingSoon): endingSoon ? .endingSoon : .live
+        case .upcoming: .upcoming
+        case .ended(let outcome):
+            switch outcome {
+            case .won: .won
+            case .wonByBuyNow: .bought
+            default: .ended
+            }
+        }
+    }
+
+    private var price: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(DetailCopy.priceLabel(for: state))
+                .font(.footnote)
+                .foregroundStyle(BlockColor.ink2)
+            Text(AuctionFormat.price(state.currentBid ?? state.startingBid))
+                .font(.largeTitle.bold().monospacedDigit())
+                .foregroundStyle(BlockColor.ink)
+                .minimumScaleFactor(0.7)
+            Text(DetailCopy.bidSummary(for: state))
+                .font(.subheadline)
+                .foregroundStyle(BlockColor.ink2)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(priceSpoken)
+    }
+
+    private var priceSpoken: String {
+        let amount = AuctionFormat.price(state.currentBid ?? state.startingBid)
+        return "\(DetailCopy.priceLabel(for: state)) \(amount). \(DetailCopy.bidSummary(for: state))"
+    }
+
+    @ViewBuilder private var buyNowRow: some View {
+        if state.outcome == nil, let buyNow = state.buyNowPriceInPlay {
+            Divider()
+            VStack(alignment: .leading, spacing: 2) {
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        Text("Buy now price").foregroundStyle(BlockColor.ink2)
+                        Spacer(minLength: 8)
+                        Text(AuctionFormat.price(buyNow)).bold().foregroundStyle(BlockColor.ink)
+                    }
+                    VStack(alignment: .leading) {
+                        Text("Buy now price").foregroundStyle(BlockColor.ink2)
+                        Text(AuctionFormat.price(buyNow)).bold().foregroundStyle(BlockColor.ink)
+                    }
+                }
+                .font(.subheadline)
+                if case .upcoming = state.phase {
+                    Text("Available once bidding opens.")
+                        .font(.footnote)
+                        .foregroundStyle(BlockColor.ink2)
+                }
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
+/// "Ends in 12m 40s". The only view in the detail screen that reads the once-a-second clock.
+struct DetailCountdown: View {
+    let prefix: String
+    let target: Date
+    @Environment(AuctionStore.self) private var store
+
+    var body: some View {
+        let now = store.now
+        Text("\(prefix) \(DetailCopy.remaining(until: target, now: now))")
+            .font(.headline.monospacedDigit())
+            .foregroundStyle(BlockColor.ink)
+            .accessibilityLabel("\(prefix) \(DetailCopy.spokenRemaining(until: target, now: now))")
+            .accessibilityAddTraits(.updatesFrequently)
+    }
+}
+
+/// "You're winning", "You've been outbid", and the ended results. An icon and words, never color alone.
+private struct StandingBlock: View {
+    let standing: DetailCopy.Standing
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: symbol)
+                .font(.title3)
+                .foregroundStyle(tint)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(standing.headline).font(.headline).foregroundStyle(headlineColor)
+                if let detail = standing.detail {
+                    Text(detail).font(.subheadline).foregroundStyle(detailColor)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay { outline }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var symbol: String {
+        switch standing.tone {
+        case .winning: "checkmark.circle.fill"
+        case .outbid: "exclamationmark.triangle.fill"
+        case .ended: "flag.fill"
+        case .neutral: "info.circle"
+        }
+    }
+
+    private var tint: Color {
+        switch standing.tone {
+        case .winning: BlockColor.accent
+        case .outbid: BlockColor.warnText
+        case .ended: BlockColor.endedInk
+        case .neutral: BlockColor.ink2
+        }
+    }
+
+    private var headlineColor: Color { standing.tone == .outbid ? BlockColor.warnInk : (standing.tone == .winning ? BlockColor.accent : BlockColor.ink) }
+    private var detailColor: Color { standing.tone == .outbid ? BlockColor.warnInk : BlockColor.ink2 }
+    private var background: Color { standing.tone == .outbid ? BlockColor.warnFill : BlockColor.background }
+
+    @ViewBuilder private var outline: some View {
+        if standing.tone == .outbid {
+            RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BlockColor.warnLine, lineWidth: 1.5)
+        }
+    }
+}
+
+private struct ReserveBlock: View {
+    let line: DetailCopy.ReserveLine
+    let status: ReserveStatus
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: symbol)
+                .font(.title3)
+                .foregroundStyle(status == .met ? BlockColor.reserveMet : BlockColor.ink2)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(line.headline).font(.subheadline.bold()).foregroundStyle(BlockColor.ink)
+                Text(line.detail).font(.subheadline).foregroundStyle(BlockColor.ink2)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(BlockColor.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var symbol: String {
+        switch status {
+        case .met: "checkmark.circle.fill"
+        case .notMet: "circle"
+        case .noReserve: "circle.slash"
+        }
+    }
+}
