@@ -64,7 +64,7 @@ struct AppShell: View {
         TabView {
             Tab(ShellSection.inventory.title, systemImage: ShellSection.inventory.symbol) {
                 NavigationStack(path: $inventoryPath) {
-                    InventoryView(mode: .push(open: { inventoryPath.append($0) }))
+                    InventoryView(mode: .push(open: { id in if inventoryPath.last != id { inventoryPath.append(id) } }))
                         .toolbar { settingsButton }
                         .navigationDestination(for: Vehicle.ID.self) { id in
                             DetailPlaceholder(vehicle: store.vehicle(withID: id))

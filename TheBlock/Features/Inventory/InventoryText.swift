@@ -89,6 +89,7 @@ struct LotRowContent: Equatable {
     /// "Current bid", or "Opening bid" when nobody has bid. Ended lots say "Final bid".
     var priceLabel: String {
         guard state.currentBid != nil else { return "Opening bid" }
+        if state.isBought { return "Bought for" }
         return state.phase.kind == .ended ? "Final bid" : "Current bid"
     }
 
@@ -109,7 +110,7 @@ struct LotRowContent: Equatable {
     /// Reserve in words. The amount is never shown.
     var reserve: String {
         switch state.reserveStatus {
-        case .met: "Reserve met: this car will sell"
+        case .met: state.phase.kind == .ended ? "Reserve met" : "Reserve met: this car will sell"
         case .notMet: "Reserve not met"
         case .noReserve: "No reserve"
         }
@@ -145,7 +146,8 @@ struct LotRowContent: Equatable {
         "\(AuctionFormat.kilometresShort(vehicle.odometerKm)) · \(province) · \(AuctionFormat.gradeShort(vehicle.conditionGrade))"
     }
 
-    var compactReserveAndBids: String { "\(reserveShort) · \(bids)" }
+    /// The board writes "0 bids" in the Compact view.
+    var compactReserveAndBids: String { "\(reserveShort) · \(state.bidCount) \(state.bidCount == 1 ? "bid" : "bids")" }
 
     // MARK: VoiceOver
 
@@ -153,16 +155,18 @@ struct LotRowContent: Equatable {
     func accessibilityLabel(timeText: String?) -> String {
         var parts = [state.statusKind.word]
         if let buyer = buyerSpoken { parts.append(buyer) }
+        if let timeText { parts.append(timeText) }
         parts.append(title)
+        if let titleWarning { parts.append("Warning: \(titleWarning)") }
+        parts.append("\(priceLabel) \(price)")
+        parts.append(bids)
+        if let buyNow { parts.append(buyNow) }
+        parts.append(reserve)
         parts.append(AuctionFormat.kilometres(vehicle.odometerKm, locale: locale).replacingOccurrences(of: " km", with: " kilometres"))
         parts.append("\(vehicle.city), \(Province.spokenName(vehicle.province))")
         parts.append("Condition \(AuctionFormat.gradeText(vehicle.conditionGrade))")
-        parts.append("\(priceLabel) \(price)")
-        parts.append(bids)
-        parts.append(reserve)
-        if let buyNow { parts.append(buyNow) }
-        if let timeText { parts.append(timeText) }
-        if let titleWarning { parts.append("Warning: \(titleWarning)") }
+        parts.append(damageNotes ?? "No damage notes")
+        parts.append("Lot \(vehicle.lot)")
         return parts.joined(separator: ", ")
     }
 

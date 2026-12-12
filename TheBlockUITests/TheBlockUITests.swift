@@ -9,5 +9,11 @@ final class TheBlockUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["inventory.list"].waitForExistence(timeout: 10))
         // The Live segment is selected first and counts its lots.
         XCTAssertTrue(app.buttons["Live, 30 vehicles"].waitForExistence(timeout: 5))
+
+        // Tapping the first Live row opens its detail, with a way back to the list.
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS ', Lot '")).element(boundBy: 0)
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(app.navigationBars.buttons["Inventory"].waitForExistence(timeout: 5))
     }
 }

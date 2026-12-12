@@ -15,6 +15,7 @@ enum RowLayout: Equatable {
     func photoSize(listWidth: CGFloat) -> CGSize? {
         switch self {
         case .comfortable:
+            guard listWidth > 0 else { return nil }
             let width = max(220, (listWidth - 32).rounded(.down))
             return CGSize(width: width, height: (width * 9 / 16).rounded())
         case .compact:
@@ -41,8 +42,8 @@ struct LotRow: View {
     var body: some View {
         Group {
             switch layout {
-            case .comfortable: ComfortableRow(content: content, photoSize: photoSize ?? .zero, reloadToken: reloadToken)
-            case .compact: CompactRow(content: content, photoSize: photoSize ?? .zero, reloadToken: reloadToken)
+            case .comfortable: ComfortableRow(content: content, photoSize: photoSize, reloadToken: reloadToken)
+            case .compact: CompactRow(content: content, photoSize: photoSize ?? CGSize(width: 72, height: 54), reloadToken: reloadToken)
             case .stacked: StackedRow(content: content)
             }
         }
@@ -102,12 +103,19 @@ private struct TitleWarning: View {
 
 struct ComfortableRow: View {
     let content: LotRowContent
-    let photoSize: CGSize
+    /// Nil until the list has been measured: a plain tile holds the space until then.
+    let photoSize: CGSize?
     let reloadToken: Int
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            VehiclePhoto(url: content.vehicle.imageURLs.first, size: photoSize, reloadToken: reloadToken)
+            if let photoSize {
+                VehiclePhoto(url: content.vehicle.imageURLs.first, size: photoSize, reloadToken: reloadToken)
+            } else {
+                PhotoPlaceholder()
+                    .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
             HStack {
                 BadgeRow(content: content)
                 Spacer(minLength: 8)
@@ -161,7 +169,8 @@ struct CompactRow: View {
                     Text(content.shortTitle)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(BlockColor.ink)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 4)
                     Text(content.price)
                         .font(.subheadline.weight(.bold))

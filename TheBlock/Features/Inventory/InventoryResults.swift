@@ -18,7 +18,10 @@ struct InventoryResults {
         )
         var everyPhase = query
         everyPhase.phase = nil
-        let all = everyPhase.results(from: vehicles, lookups: lookups)
+        // Buy now is judged from the lot's state (not taken, not passed), not from the static price.
+        everyPhase.hasBuyNow = false
+        var all = everyPhase.results(from: vehicles, lookups: lookups)
+        if query.hasBuyNow { all = all.filter { states[$0.id]?.buyNowPriceInPlay != nil } }
 
         var counts: [AuctionPhase: Int] = [.live: 0, .upcoming: 0, .ended: 0]
         for vehicle in all { counts[lookups.phase(vehicle), default: 0] += 1 }

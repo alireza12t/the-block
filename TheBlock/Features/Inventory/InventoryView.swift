@@ -21,6 +21,7 @@ struct InventoryView: View {
     @State private var listWidth: CGFloat = 0
     @State private var photoReloadToken = 0
     @State private var prefetcher = Prefetcher()
+    @State private var refreshFailed = false
     @FocusState private var searchFocused: Bool
 
     var body: some View {
@@ -84,15 +85,12 @@ struct InventoryView: View {
                     showSegment: { query.phase = $0 },
                     clear: clearSearchAndFilters
                 )
-                if pinsHeader {
-                    empty
-                } else {
-                    ScrollView {
-                        header(results)
-                        empty
-                    }
-                    .background(BlockColor.background)
+                // A scroll view, so pull to refresh works on an empty list too.
+                ScrollView {
+                    if !pinsHeader { header(results) }
+                    empty.containerRelativeFrame(.vertical) { height, _ in height * 0.7 }
                 }
+                .background(BlockColor.background)
             } else {
                 list(results)
             }
@@ -101,7 +99,10 @@ struct InventoryView: View {
         .safeAreaInset(edge: .top, spacing: 0) { if pinsHeader { header(results) } }
         .searchable(text: $query.searchText, placement: searchPlacement, prompt: "Make, model, VIN or lot")
         .searchFocused($searchFocused)
-        .refreshable { await store.refresh() }
+        .refreshable {
+            await store.refresh()
+            refreshFailed = store.refreshError != nil
+        }
     }
 
     private var searchPlacement: SearchFieldPlacement {
@@ -117,9 +118,9 @@ struct InventoryView: View {
     @ViewBuilder private func list(_ results: InventoryResults) -> some View {
         switch mode {
         case .push:
-            List { listContent(results) }.modifier(ListLook(width: $listWidth))
+            List { listContent(results) }.modifier(ListLook(width: $listWidth)).id(query.phase)
         case .select(let selection):
-            List(selection: selection) { listContent(results) }.modifier(ListLook(width: $listWidth))
+            List(selection: selection) { listContent(results) }.modifier(ListLook(width: $listWidth)).id(query.phase)
         }
     }
 
@@ -151,10 +152,16 @@ struct InventoryView: View {
                 }
             }
             .listRowInsets(layout.rowInsets)
-            .listRowBackground(BlockColor.surface)
+            .listRowBackground(rowBackground(for: vehicle.id))
             .listRowSeparatorTint(BlockColor.hairline)
             .onAppear { prefetch(after: vehicle, in: results, size: photoSize) }
         }
+    }
+
+    /// The system highlight sits under the row background, so a selected row gets its own tint.
+    private func rowBackground(for id: Vehicle.ID) -> Color {
+        if case .select(let selection) = mode, selection.wrappedValue == id { return BlockColor.accent.opacity(0.18) }
+        return BlockColor.surface
     }
 
     private func prefetch(after vehicle: Vehicle, in results: InventoryResults, size: CGSize?) {
@@ -190,6 +197,9 @@ struct InventoryView: View {
         VStack(spacing: 0) {
             if let notice = store.notice {
                 NoticeBanner(text: notice) { store.dismissNotice() }
+            }
+            if refreshFailed, store.isOnline {
+                NoticeBanner(text: "Couldn't refresh. Showing the last loaded auctions.") { refreshFailed = false }
             }
             VStack(alignment: .leading, spacing: 8) {
                 segments(results)
@@ -343,13 +353,23 @@ private struct ListLook: ViewModifier {
 }
 
 /// Remembers which photos were already asked for, so scrolling doesn't start the same loads again.
+/// A photo that failed is forgotten, so the next row appearing asks for it again.
 @MainActor
 final class Prefetcher {
     private var requested: Set<String> = []
 
     func prefetch(_ urls: [URL], size: PixelSize) {
-        let fresh = urls.filter { requested.insert("\($0.absoluteString)#\(size.width)x\(size.height)").inserted }
+        let fresh = urls.map { (key: "\($0.absoluteString)#\(size.width)x\(size.height)", url: $0) }
+            .filter { requested.insert($0.key).inserted }
         guard !fresh.isEmpty else { return }
-        ImagePipeline.shared.prefetch(urls: fresh, size: size)
+        Task(priority: .utility) {
+            for item in fresh {
+                do {
+                    _ = try await ImagePipeline.shared.image(for: item.url, size: size)
+                } catch {
+                    requested.remove(item.key)
+                }
+            }
+        }
     }
 }

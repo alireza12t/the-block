@@ -21,15 +21,17 @@ struct CountdownBadge: View {
     }
 }
 
-/// Makes the whole row one VoiceOver element with a full-words label. It reads the clock for the
-/// time left, but rounded to the minute, so the label only changes once a minute.
+/// Makes the whole row one VoiceOver element with a full-words label. It reads `store.nowMinute`, which
+/// changes once a minute, so the label is rebuilt once a minute and not every second.
 struct LotRowAccessibility: ViewModifier {
     let content: LotRowContent
     @Environment(AuctionStore.self) private var store
 
     func body(content view: Content) -> some View {
-        view
+        // Ended lots have no time left, so they never read the clock at all.
+        let timeText = content.state.phase.kind == .ended ? nil : content.timeLeftSpoken(now: store.nowMinute)
+        return view
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(content.accessibilityLabel(timeText: content.timeLeftSpoken(now: store.now)))
+            .accessibilityLabel(content.accessibilityLabel(timeText: timeText))
     }
 }

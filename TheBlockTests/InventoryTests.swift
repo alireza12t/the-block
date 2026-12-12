@@ -55,6 +55,9 @@ struct InventoryTests {
         #expect(label.contains("12 minutes left"))
         #expect(label.contains("Reserve met"))
         #expect(!label.contains("·"))
+        // Status first, lot number last.
+        #expect(label.hasPrefix(row.state.statusKind.word))
+        #expect(label.hasSuffix("Lot \(vehicle.lot)"))
     }
 
     @Test func aLotWithNoBidsSaysOpeningBid() async throws {
@@ -127,6 +130,14 @@ struct InventoryTests {
         #expect(found.shown.allSatisfy { store.state(for: $0).reserveStatus != .notMet })
     }
 
+    @Test func buyNowFilterUsesWhetherItCanStillBeTaken() async throws {
+        let store = await loadedStore()
+        let found = results(store, InventoryQuery(hasBuyNow: true, phase: .ended))
+        #expect(found.shown.allSatisfy { store.state(for: $0).buyNowPriceInPlay != nil })
+        let live = results(store, InventoryQuery(hasBuyNow: true, phase: .live))
+        #expect(!live.shown.isEmpty)
+    }
+
     // MARK: Prefetch
 
     @Test func prefetchLooksAtTheNextSixRows() async {
@@ -139,6 +150,7 @@ struct InventoryTests {
     }
 
     @Test func comfortablePhotoMatchesTheRowWidth() {
+        #expect(RowLayout.comfortable.photoSize(listWidth: 0) == nil)
         #expect(RowLayout.comfortable.photoSize(listWidth: 393) == CGSize(width: 361, height: 203))
         #expect(RowLayout.compact.photoSize(listWidth: 393) == CGSize(width: 72, height: 54))
         #expect(RowLayout.stacked.photoSize(listWidth: 393) == nil)
