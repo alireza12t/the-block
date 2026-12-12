@@ -139,7 +139,7 @@ Why this shape: it's easy to test (feed events and a time, check the result), a 
 
 ### Time normalization
 
-`AuctionSchedule` parses `auction_start` with a fixed-format parser in America/Toronto, then shifts every start by one offset: `anchor - referenceInstant`, where the reference is picked so the mix right after launch is part ended, part live and part upcoming. Every auction runs the same fixed length. Constants and a distribution test (enough lots in each phase at the anchor) live in the task. "Ending soon" means under 5 minutes left. The app re-anchors on launch when the anchor is older than 12 hours. The clock is injected (`now` is a parameter everywhere), so nothing in AuctionKit reads the system time.
+`AuctionSchedule` parses `auction_start` with a fixed-format parser in America/Toronto, then shifts every start by one offset: `anchor - reference`, with reference 2026-04-03 12:57 Toronto and a 24 hour length (see Time normalization above for the measured mix). "Ending soon" means under 5 minutes left. On launch it re-anchors only when no lot is live. The clock is injected (`now` is a parameter everywhere), so nothing in AuctionKit reads the system time.
 
 ### App layer
 
