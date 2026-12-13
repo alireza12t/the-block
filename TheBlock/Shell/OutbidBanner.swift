@@ -125,36 +125,47 @@ enum VoiceOver {
 /// say how many. It goes away after a few seconds, unless VoiceOver is on.
 struct OutbidBanner: View {
     let alerts: [OutbidAlert]
+    /// The lot already on screen next to the banner. Its alert has no View button: it goes nowhere new.
+    var onScreenLotID: Vehicle.ID?
+    /// True in the narrow list column of the split view, where the roomy layout would crowd the list.
+    var inNarrowColumn = false
     let view: () -> Void
     let dismiss: () -> Void
 
     @AccessibilityFocusState private var focused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+    #if os(iOS)
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    #endif
 
     private var message: String {
         alerts.count == 1 ? alerts[0].message : "Outbid on \(alerts.count) lots."
     }
 
+    private var showsView: Bool {
+        !(alerts.count == 1 && alerts[0].vehicleID == onScreenLotID)
+    }
+
+    /// One line of text and the button beside it when height is short (a phone on its side) or in the
+    /// split view's narrow list column. A phone held upright has the width for the roomy layout.
+    private var isTight: Bool {
+        #if os(iOS)
+        if verticalSizeClass == .compact { return true }
+        #endif
+        return inNarrowColumn
+    }
+
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .center, spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .padding(.top, 12)
+                .padding(.top, isTight ? 0 : 12)
                 .symbolBounce(value: alerts.map(\.id))
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 8) {
-                Text(message)
-                    .font(.subheadline.weight(.semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-                Button(action: view) {
-                    Text(alerts.count == 1 ? "View" : "View my bids").foregroundStyle(BlockColor.warnFill)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(BlockColor.warnInk)
-                .frame(minHeight: 44)
-                .accessibilityLabel(alerts.count == 1 ? "View lot" : "View my bids")
-                .accessibilityIdentifier("outbid.view")
+            if isTight {
+                tightContent
+            } else {
+                roomyContent
             }
-            .padding(.vertical, 10)
-            Spacer(minLength: 0)
             Button(action: dismiss) {
                 Image(systemName: "xmark")
                     .font(.body.weight(.semibold))
@@ -178,6 +189,41 @@ struct OutbidBanner: View {
             try? await Task.sleep(for: .seconds(8))
             if !Task.isCancelled { dismiss() }
         }
+    }
+
+    private var roomyContent: some View {
+        HStack(alignment: .top, spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(message)
+                    .font(.subheadline.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                if showsView { viewButton.frame(minHeight: 44) }
+            }
+            .padding(.vertical, 10)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var tightContent: some View {
+        HStack(spacing: 8) {
+            Text(message)
+                .font(.footnote.weight(.semibold))
+                // Two lines at most, until text is enlarged: then it must all show.
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if showsView { viewButton.frame(minHeight: 44).fixedSize() }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private var viewButton: some View {
+        Button(action: view) {
+            Text(alerts.count == 1 ? "View" : "View my bids").foregroundStyle(BlockColor.warnFill)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(BlockColor.warnInk)
+        .accessibilityLabel(alerts.count == 1 ? "View lot" : "View my bids")
+        .accessibilityIdentifier("outbid.view")
     }
 }
 

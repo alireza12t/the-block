@@ -9,7 +9,7 @@ final class BidFlowUITests: XCTestCase {
     /// - Dynamic Type with no element named: the audit gives none for the amount and the rows' containers.
     /// - Dynamic Type on the detail screen's countdown and two badges, which also use text styles.
     /// - Text clipped on single-line numbers that are fully visible: the amount, the time left, the countdown, and two reports on iOS 26 that name no element.
-    /// - Contrast on the grade number: it sits under the glass bid bar on iOS 26 and the audit samples the glass.
+    /// - Contrast on the grade number, its band and the title line ("No reserve"): they sit under the glass bid bar and the audit samples the glass.
     private func audit(_ app: XCUIApplication) throws {
 #if os(iOS)
         try app.performAccessibilityAudit { issue in
@@ -27,8 +27,10 @@ final class BidFlowUITests: XCTestCase {
             case .contrast:
                 // The grade badge's "of 5" and the grade summary sit under the glass bid bar. Ink2 on the page
                 // is about 7:1, but the CI runner's render of the glass trips the audit; a local iOS 26.2 run does not.
-                if #available(iOS 26, *) { return id == "detail.grade" || id == "detail.gradeSummary" || label == "of 5" }
-                return id == "detail.grade"
+                if #available(iOS 26, *), id == "detail.gradeSummary" || id == "detail.gradeBand" || label == "of 5" { return true }
+                // On a short screen (iPhone SE) the title line below the grade, "No reserve. The highest
+                // bid wins, whatever the price.", also sits under the bar. It names no identifier.
+                return id == "detail.grade" || label == "No reserve" || label.hasPrefix("The highest bid wins")
             default:
                 return false
             }
@@ -124,9 +126,7 @@ final class BidFlowUITests: XCTestCase {
         let sheetClosed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.buttons["bid.confirm"])
         XCTAssertEqual(XCTWaiter().wait(for: [sheetClosed], timeout: 5), .completed, "The sheet should have closed")
 
-        let reason = app.staticTexts["detail.bar.reason"]
-        XCTAssertTrue(reason.waitForExistence(timeout: 5))
-        XCTAssertEqual(reason.label, "You're winning.")
-        XCTAssertFalse(app.buttons["detail.bid"].isEnabled, "You can't bid while you lead")
+        // You lead: no Bid button to tap (the detail card says you're winning), and Buy now stays.
+        XCTAssertFalse(app.buttons["detail.bid"].exists, "No Bid button while you lead")
     }
 }

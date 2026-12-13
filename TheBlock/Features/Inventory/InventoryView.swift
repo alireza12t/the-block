@@ -4,14 +4,16 @@ import SwiftUI
 /// The inventory list. `mode` says what a tap does (see `LotListMode`).
 struct InventoryView: View {
     let mode: LotListMode
+    /// Search text, filters, segment and sort. Owned by the shell, so they outlive a switch between
+    /// tabs and split view.
+    @Binding var query: InventoryQuery
+    @Binding var showFilters: Bool
 
     @Environment(AuctionStore.self) private var store
     @Environment(\.dynamicTypeSize) private var dynamicType
     @Environment(\.displayScale) private var displayScale
     @AppStorage(BrowsingView.storageKey) private var browsingView = BrowsingView.comfortable
 
-    @State private var query = InventoryQuery(phase: .live)
-    @State private var showFilters = false
     @State private var listWidth: CGFloat = 0
     @State private var photoReloadToken = 0
     @State private var prefetcher = Prefetcher()
