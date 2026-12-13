@@ -92,6 +92,7 @@ struct DetailConditionSection: View {
                 Text(vehicle.gradeBand.rawValue).font(.headline).foregroundStyle(BlockColor.ink)
                 segments
                 Text(DetailCopy.gradeSummary(vehicle.conditionGrade)).font(.footnote).foregroundStyle(BlockColor.ink2)
+                    .accessibilityIdentifier("detail.gradeSummary")
             }
         }
         .accessibilityElement(children: .combine)
