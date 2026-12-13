@@ -64,8 +64,8 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
-      # Pinned to iOS 26.2: the audit and the confirmation dialog differ on 26.5, which is what
-      # the bare device name resolves to on the runner.
+      # Pinned to iOS 26.2 (the same runtime the tests were written on) so the result does not
+      # move when the runner image changes its newest iOS. The bare device name resolves to 26.5.
       - name: UI tests on iPhone 17 Simulator (iOS 26.2)
         run: >
           xcodebuild test -project TheBlock.xcodeproj -scheme TheBlock
