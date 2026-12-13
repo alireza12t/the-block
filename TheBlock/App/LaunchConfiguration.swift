@@ -1,14 +1,15 @@
 import AuctionKit
 import Foundation
 
-/// How the list rows look. Task 10 owns the UI side of this; it's parsed here with the other launch arguments.
+/// How the list rows look. The saved choice lives in UserDefaults under `BrowsingView.storageKey`.
 enum BrowsingView: String, CaseIterable, Sendable {
     case comfortable
     case compact
 }
 
 /// Everything the app reads from launch arguments, parsed in one place. A value left out means
-/// "not given", and a value that can't be read counts as not given.
+/// "not given", and a value that can't be read counts as not given. These are test and demo hooks,
+/// so only Debug builds read them: a Release build always gets the plain defaults.
 ///
 ///     -networkProfile instant|fast|realistic|unreliable
 ///     -rival on|off
@@ -17,8 +18,7 @@ enum BrowsingView: String, CaseIterable, Sendable {
 ///     -skipOnboarding
 ///     -resetWelcome                forget the saved welcome answer, so the welcome screen shows
 ///     -resetSettings               forget the saved network profile and other bidders default
-///     -browsingView compact|comfortable
-///     -sendingHoldMs 3000          debug builds only: how long "Placing bid…" stays up (default 600)
+///     -sendingHoldMs 3000          how long "Placing bid…" stays up (default 600)
 struct LaunchConfiguration: Equatable, Sendable {
     var networkProfile: NetworkProfile?
     var rivalEnabled: Bool?
@@ -27,12 +27,12 @@ struct LaunchConfiguration: Equatable, Sendable {
     var skipOnboarding = false
     var resetWelcome = false
     var resetSettings = false
-    var browsingView: BrowsingView?
     var sendingHoldMs: Int?
 
     init() {}
 
     init(arguments: [String]) {
+        #if DEBUG
         func value(after flag: String) -> String? {
             guard let index = arguments.firstIndex(of: flag), arguments.indices.contains(index + 1) else { return nil }
             return arguments[index + 1]
@@ -49,13 +49,11 @@ struct LaunchConfiguration: Equatable, Sendable {
         skipOnboarding = arguments.contains("-skipOnboarding")
         resetWelcome = arguments.contains("-resetWelcome")
         resetSettings = arguments.contains("-resetSettings")
-        browsingView = value(after: "-browsingView").flatMap(BrowsingView.init(rawValue:))
-        #if DEBUG
         sendingHoldMs = value(after: "-sendingHoldMs").flatMap(Int.init)
         #endif
     }
 
-    /// The minimum time "Placing bid…" stays up. Release builds always use the default.
+    /// The minimum time "Placing bid…" stays up. Release builds always use the default, since the launch arguments are not read there.
     var sendingTime: Duration {
         sendingHoldMs.map { .milliseconds($0) } ?? BidFlow.defaultSendingTime
     }
@@ -68,8 +66,7 @@ struct LaunchConfiguration: Equatable, Sendable {
             defaults.removeObject(forKey: BrowsingView.storageKey)
         }
         if resetSettings {
-            defaults.removeObject(forKey: SettingsKey.networkProfile)
-            defaults.removeObject(forKey: SettingsKey.rivalEnabled)
+            SavedSettings(defaults: defaults).clear()
         }
     }
 

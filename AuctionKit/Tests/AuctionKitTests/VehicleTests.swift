@@ -49,12 +49,16 @@ struct VehicleTests {
         #expect(vehicles.reduce(0) { $0 + $1.imageURLs.count } == 888)
     }
 
-    @Test func badImageURLThrowsWhileDecoding() throws {
+    /// One bad photo address costs that photo, not the car and not the rest of the inventory.
+    @Test func badImageURLDropsOnlyThatPhoto() throws {
         let data = try Data(contentsOf: Bundle.module.url(forResource: "vehicles", withExtension: "json")!)
         var raw = try JSONSerialization.jsonObject(with: data) as! [[String: Any]]
-        raw[0]["images"] = ["http://[bad"]
-        let broken = try JSONSerialization.data(withJSONObject: [raw[0]])
-        #expect(throws: DecodingError.self) { try VehicleLoader.decode(broken) }
+        raw[0]["images"] = ["http://[bad", "https://placehold.co/800x600"]
+        let damaged = try JSONSerialization.data(withJSONObject: Array(raw.prefix(2)))
+        let vehicles = try VehicleLoader.decode(damaged)
+        #expect(vehicles.count == 2)
+        #expect(vehicles[0].imageURLs == [URL(string: "https://placehold.co/800x600.png")!])
+        #expect(vehicles[1].imageURLs.count == (raw[1]["images"] as! [String]).count)
     }
 
     @Test func pngRewriteEdgeCases() {

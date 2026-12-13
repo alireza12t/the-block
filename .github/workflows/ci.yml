@@ -16,6 +16,8 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
+      - name: Package resource matches data/vehicles.json
+        run: cmp data/vehicles.json AuctionKit/Sources/AuctionKit/Resources/vehicles.json
       - name: swift test
         working-directory: AuctionKit
         run: swift test

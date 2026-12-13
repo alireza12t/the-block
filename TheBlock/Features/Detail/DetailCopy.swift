@@ -181,10 +181,6 @@ enum DetailCopy {
 
     // MARK: Places and names
 
-    static func name(of vehicle: Vehicle) -> String {
-        "\(vehicle.year) \(vehicle.make) \(vehicle.model) \(vehicle.trim)".trimmingCharacters(in: .whitespaces)
-    }
-
     /// "Truck · Dark Green · 58,993 km · Surrey, BC"
     static func subtitle(of vehicle: Vehicle, locale: Locale = .current) -> String {
         [sentenceCase(vehicle.bodyStyle), vehicle.exteriorColor, AuctionFormat.kilometres(vehicle.odometerKm, locale: locale),
@@ -199,8 +195,6 @@ enum DetailCopy {
     static func place(of vehicle: Vehicle) -> String {
         "\(vehicle.city), \(Province.spokenName(vehicle.province))"
     }
-
-    static let offlineBanner = "You're offline. Showing the last loaded auctions. Bidding is paused."
 }
 
 /// What the floating bid bar shows and allows, decided in one place.

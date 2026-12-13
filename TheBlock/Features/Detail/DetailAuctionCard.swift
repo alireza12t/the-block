@@ -9,7 +9,7 @@ struct DetailAuctionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             statusRow
-            if let standing = DetailCopy.endedStanding(for: state, title: DetailCopy.name(of: vehicle)) {
+            if let standing = DetailCopy.endedStanding(for: state, title: vehicle.nameWithTrim) {
                 StandingBlock(standing: standing)
             }
             price

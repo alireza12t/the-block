@@ -82,13 +82,8 @@ public struct Vehicle: Decodable, Sendable, Identifiable, Hashable {
         reservePrice = try c.decodeIfPresent(Int.self, forKey: .reservePrice)
         buyNowPrice = try c.decodeIfPresent(Int.self, forKey: .buyNowPrice)
         let rawImages = try c.decode([String].self, forKey: .imageURLs)
-        imageURLs = try rawImages.map { raw in
-            guard let url = Vehicle.pngURL(from: raw) else {
-                throw DecodingError.dataCorruptedError(
-                    forKey: .imageURLs, in: c, debugDescription: "Bad image URL: \(raw)")
-            }
-            return url
-        }
+        // A photo that isn't a URL is dropped. The car and its other photos still load.
+        imageURLs = rawImages.compactMap(Vehicle.pngURL(from:))
         sellingDealership = try c.decode(String.self, forKey: .sellingDealership)
         lot = try c.decode(String.self, forKey: .lot)
         currentBid = try c.decodeIfPresent(Int.self, forKey: .currentBid)

@@ -4,13 +4,15 @@ import SwiftUI
 /// The lots the buyer bid on or bought, in groups. Rows follow the browsing view and open the
 /// detail the same way the inventory does.
 struct MyBidsView: View {
-    let mode: InventoryView.Mode
+    let mode: LotListMode
     let browseInventory: () -> Void
 
     @Environment(AuctionStore.self) private var store
     @Environment(\.dynamicTypeSize) private var dynamicType
     @AppStorage(BrowsingView.storageKey) private var browsingView = BrowsingView.comfortable
     @State private var listWidth: CGFloat = 0
+    @State private var photoReloadToken = 0
+    @State private var refreshFailed = false
 
     private var layout: RowLayout { .resolve(browsingView, dynamicType: dynamicType) }
 
@@ -28,6 +30,10 @@ struct MyBidsView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .offlineBanner(isOnline: store.isOnline)
+        .onChange(of: store.isOnline) { _, online in
+            // Photos that failed while offline try again when the connection is back.
+            if online { photoReloadToken += 1 }
+        }
     }
 
     private var empty: some View {
@@ -45,13 +51,15 @@ struct MyBidsView: View {
         .accessibilityIdentifier("myBids.empty")
     }
 
-    @ViewBuilder private func list(_ sections: [MyBidsSection]) -> some View {
-        switch mode {
-        case .push:
-            List { rows(sections) }.modifier(MyBidsListLook(width: $listWidth))
-        case .select(let selection):
-            List(selection: selection) { rows(sections) }.modifier(MyBidsListLook(width: $listWidth))
-        }
+    private func list(_ sections: [MyBidsSection]) -> some View {
+        LotList(mode: mode, width: $listWidth, accessibilityID: "myBids.list") { rows(sections) }
+            .refreshable {
+                await store.refresh()
+                refreshFailed = store.refreshError != nil
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                RefreshFailedNotice(isShown: $refreshFailed, isOnline: store.isOnline)
+            }
     }
 
     @ViewBuilder private func rows(_ sections: [MyBidsSection]) -> some View {
@@ -59,22 +67,7 @@ struct MyBidsView: View {
         ForEach(sections) { section in
             Section {
                 ForEach(section.vehicles) { vehicle in
-                    let row = LotRow(
-                        content: LotRowContent(vehicle: vehicle, state: store.state(for: vehicle)),
-                        layout: layout,
-                        photoSize: photoSize
-                    )
-                    Group {
-                        switch mode {
-                        case .push(let open):
-                            Button { open(vehicle.id) } label: { row }.buttonStyle(.plain)
-                        case .select:
-                            row
-                        }
-                    }
-                    .listRowInsets(layout.rowInsets)
-                    .listRowBackground(rowBackground(for: vehicle.id))
-                    .listRowSeparatorTint(BlockColor.hairline)
+                    LotListRow(mode: mode, vehicle: vehicle, layout: layout, photoSize: photoSize, reloadToken: photoReloadToken)
                 }
             } header: {
                 Text("\(section.group.title) · \(section.vehicles.count)")
@@ -85,25 +78,4 @@ struct MyBidsView: View {
             }
         }
     }
-
-    private func rowBackground(for id: Vehicle.ID) -> Color {
-        if case .select(let selection) = mode, selection.wrappedValue == id { return BlockColor.accent.opacity(0.18) }
-        return BlockColor.surface
-    }
-}
-
-private struct MyBidsListLook: ViewModifier {
-    @Binding var width: CGFloat
-
-    func body(content: Content) -> some View {
-        content
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .background(BlockColor.background)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-            .refreshable { await store.refresh() }
-            .accessibilityIdentifier("myBids.list")
-    }
-
-    @Environment(AuctionStore.self) private var store
 }

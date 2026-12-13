@@ -11,6 +11,7 @@ enum Fixture {
 
     static func vehicle(
         id: String = "lot-1",
+        trim: String = "Base",
         startingBid: Int = 10_000,
         currentBid: Int? = nil,
         bidCount: Int? = nil,
@@ -18,7 +19,7 @@ enum Fixture {
         buyNow: Int? = nil
     ) -> Vehicle {
         let json: [String: Any] = [
-            "id": id, "vin": "TESTVIN0000000001", "year": 2020, "make": "Test", "model": "Car", "trim": "Base",
+            "id": id, "vin": "TESTVIN0000000001", "year": 2020, "make": "Test", "model": "Car", "trim": trim,
             "body_style": "Sedan", "exterior_color": "Blue", "interior_color": "Black", "engine": "2.0L I4",
             "transmission": "automatic", "drivetrain": "FWD", "odometer_km": 50_000, "fuel_type": "gasoline",
             "condition_grade": 3.5, "condition_report": "Fine.", "damage_notes": [], "title_status": "clean",

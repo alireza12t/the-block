@@ -32,6 +32,16 @@ struct LedgerStoreTests {
         #expect(!opening.needsSave)
     }
 
+    @Test func aSavedLedgerWithoutARivalSettingTakesThePreferredOne() throws {
+        let store = makeStore()
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        try store.save(BuyerLedger(anchor: at, actions: [.bid(vehicleID: "a", amount: 10_100, at: at)], rivalEnabled: nil))
+        let opening = store.open(now: at, startEmpty: false, rivalEnabled: false)
+        #expect(opening.ledger.rivalEnabled == false)
+        #expect(opening.ledger.actions.count == 1)
+        #expect(opening.needsSave)
+    }
+
     @Test func anEmptySavedLedgerTakesThePreferredRivalSetting() throws {
         let store = makeStore()
         let at = Date(timeIntervalSince1970: 1_800_000_000)

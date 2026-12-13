@@ -88,17 +88,6 @@ actor ImagePipeline {
         }
     }
 
-    /// Warms the cache for photos about to appear. Cancel the returned task to stop early.
-    @discardableResult
-    nonisolated func prefetch(urls: [URL], size: PixelSize) -> Task<Void, Never> {
-        Task(priority: .utility) {
-            for url in urls {
-                if Task.isCancelled { return }
-                _ = try? await self.image(for: url, size: size)
-            }
-        }
-    }
-
     // MARK: Internals
 
     private func start(_ key: Key) -> InFlight {
