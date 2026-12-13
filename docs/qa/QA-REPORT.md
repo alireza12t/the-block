@@ -145,3 +145,133 @@ Counts: 1 must, 6 should, 6 nice. 13 in total.
 - Text sizes, Increase Contrast, Reduce Motion and Reduce Transparency are Q2.
 - Photos are the bundled placeholder images; slow and failed photos are Q3.
 - Test script limits, not app faults: edge swipes in the script opened the Control Center or lock screen on SE, so Settings steps after a swipe at the top were re-run with a different method. Comfortable rows on SE fill the screen, which limited flows 6 and 8 in dark on SE.
+
+## Q1 iPad and Mac
+
+Step Q1 of docs/PLAN-PHASE3.md, iPads and the Mac. Build: main at cf9575f, Debug.
+
+Devices (own simulators, prefix "TheBlock QA"):
+
+| Short name | Device | OS |
+|---|---|---|
+| Pro | iPad Pro 13-inch (M5) | iOS 26.2 |
+| mini | iPad mini (A17 Pro) | iOS 18.6 |
+| Mac | this Mac | macOS 27 |
+
+How it was run: one scratch XCUITest (not committed) walked the flows and saved a full screenshot at each step. Launch arguments as in Q1 iPhone: `-skipOnboarding -networkProfile fast -rival off -resetLedger -fixedNow 2026-12-12T15:00:00Z` for most flows, a live clock with `-rival on` for the outbid flow (lot B-0040), `-networkProfile unreliable` for the failure flow. Both browsing views were run for flows 2, 3, 4, 5 and 7. Every flow screen was shot in portrait and then landscape (rotation by `XCUIDevice.orientation`). Dark mode was set with `simctl ui appearance dark`. Screenshots are in `docs/qa/shots/q1-ipad-mac/` (the ones the problems point to, resized to 1200 px). I looked at the screenshots named in the problems and a sample of the rest, not every one of the roughly 600 taken.
+
+Two things that went wrong with my own method, so you can trust the table: (1) my first dark run set the appearance through `XCUIDevice.appearance`, which did nothing on these simulators, so every "dark" shot from that run was really light. I threw those away and re-ran with `simctl`. (2) Because of that and the time, dark was only re-run for flows 2, 5 and 6 on the Pro.
+
+### Pass/fail table
+
+Legend as in Q1 iPhone: **P** passed and the screenshots were looked at. **p** ran with no failed step, not every screenshot reviewed. **P\*** passed with the listed problems. **-** not run. **NT** not testable here.
+
+| # | Flow | Pro light | Pro dark | mini light | mini dark | Mac |
+|---|---|---|---|---|---|---|
+| 1 | First launch, pick Compact | P | - | P* Q1M-01 | - | NT |
+| 2 | Browse, Live / Upcoming / Ended, both views | P* Q1M-04 Q1M-06 Q1M-08 | p | P* Q1M-01 Q1M-02 | - | NT |
+| 3 | Search, filters, clear | P* Q1M-04 Q1M-07 | - | P* Q1M-07 | - | NT |
+| 4 | Detail: photos, condition, damage, title, specs, VIN copy | P | - | P | - | NT |
+| 5 | Bid and winning | P* Q1M-04 Q1M-05 Q1M-07 | P* Q1M-05 | P* Q1M-02 Q1M-07 | - | NT |
+| 6 | Outbid and bid again | P* Q1M-04 | p | P* Q1M-03 | - | NT |
+| 7 | Buy now, shows as won | P* Q1M-09 | - | P* Q1M-09 | - | NT |
+| 8 | Failure, Try again, nothing saved | P | - | P (landscape) | - | NT |
+| 9 | Offline | NT | NT | NT | NT | NT |
+| 10 | Reset demo | P | - | P | - | NT |
+
+Notes on the table:
+- Flow 9: no debug switch yet (the fix branch is adding it). Covered by Q3.
+- Flow 8: run in Compact (rows are short enough for the script to reach several lots). On the Pro the first bid failed with "Couldn't reach the auction. Your bid wasn't placed." and Try again, and the next try placed the bid. The failed lot was checked in My bids afterwards: it was not there (only the lot that had succeeded), and its Bid button was still enabled. On mini it was run in landscape because the portrait layout hides the list (see Q1M-01). Passed there too.
+- Flow 6: on the Pro the banner showed, the bar changed, the My bids badge showed "1", and bidding again worked ("Winning", $29,200). On mini the card said "You've been outbid" but no banner showed anywhere (Q1M-03).
+- Flow 10: reset dialog, bids cleared, "No bids yet" in My bids, on both iPads.
+- Flow 2: switching Comfortable to Compact in Settings takes effect on both iPads (sheet on iPad). Passed.
+- Flow 4: photos arrows, swipe-scroll through condition, damage notes, specs, VIN "Copied" all fine on both iPads.
+- Landscape: both iPads work well in landscape (three columns on the Pro, list plus detail on mini). Portrait is where the problems are.
+- Mac: every cell NT. See "The Mac" below.
+
+### Problems
+
+Counts: 2 must, 7 should, 3 nice. 12 in total.
+
+**Q1M-01 (must). iPad mini in portrait opens on an empty "Select a car" screen and the list is hidden**
+- Device: mini, iOS 18.6, portrait (also after the welcome screen's Continue).
+- Steps: launch, or finish the welcome screen. Look at the screen.
+- Expected: the inventory list is visible, or at least obvious.
+- Actual: the whole screen is "Select a car" with a small sidebar button at the top left and nothing else. To see any car you must tap that button, which shows the list as an overlay, and My bids is one more step behind a "The Block" back link. A reviewer on a mini in portrait would think the app is empty. Landscape is fine (list and detail), but there My bids and its badge are also behind the sidebar button.
+- Screenshots: `shots/q1-ipad-mac/mini-collapsed-start-light-p.png`, `mini-collapsed-after-inventory-light-p.png`.
+
+**Q1M-05 (must). The "You're winning." pill floats over the detail screen and hides text (same as Q1-01)**
+- Device: Pro (light and dark), also mini.
+- Steps: bid on any live lot and look above the bid bar.
+- Actual: a pill sits on top of the content just above the bid bar and covers the "Damage notes" heading or the first lines of "No damage reported". The same words are already in the card above. On the Pro in landscape it sits over the winning card text.
+- Screenshots: `pro-f5-after-comfortable-light-p.png`, `pro-f5-after-comfortable-dark-p.png`.
+
+**Q1M-02 (should). On iPad mini in portrait the list overlay stays open after you pick a lot and blocks the Bid button**
+- Device: mini, portrait.
+- Steps: open the sidebar button, tap a lot.
+- Actual: the detail loads behind the overlay, the list stays on top and the detail is dimmed, so the Bid button is not tappable. You have to know to tap the dimmed area. My script needed a tap on the dimmed area to continue.
+- Screenshot: `mini-f5-before-bid-comfortable-light-p.png`.
+
+**Q1M-03 (should). The outbid banner is invisible when the list column is hidden**
+- Device: mini, portrait (and any iPad window where the list column is collapsed).
+- Steps: bid on B-0040 with the rival on, stay on the lot, wait for the rival.
+- Actual: the card says "You've been outbid", but there is no banner and the My bids badge is also hidden (the banner is drawn on top of the list column only). On the Pro the banner shows correctly in the list column. Check the Q1 iPhone item Q1-10 too: it is the same banner.
+- Screenshot: `mini-f6-outbid-on-lot-light-p.png` (compare `pro-f6-outbid-on-lot-light-p.png`).
+
+**Q1M-04 (should). iPad Pro portrait: the list column is too narrow, so text truncates and wraps**
+- Device: Pro, portrait (sidebar plus list plus detail all open at 1032 pt wide). Rows in Compact are the worst.
+- Actual: the segmented control shows "Upcomin..." cut off, "Ending soonest" wraps to two lines, the Filters button wraps to "Filters / 2", status badges wrap ("ENDING SOON · 3M 00S" on two lines), in My bids the badge text hyphenates as "WIN-NING", and Compact rows cut car names ("2018 Hyundai El...", "2026 BMW 5 S..."). The sidebar uses about a quarter of the width for two items, while the list gets less than a third.
+- Screenshots: `pro-f2-live-compact-light-p.png`, `pro-f6-mybids-light-p.png`, `pro-f5-after-comfortable-light-p.png`.
+
+**Q1M-06 (should). My bids shows a stale lot in the detail column**
+- Device: Pro, both orientations.
+- Steps: select a lot in Inventory, then tap My bids while it is empty.
+- Actual: the list says "No bids yet" but the detail column still shows the lot you had open. It is not in My bids, so it reads like something is wrong.
+- Screenshot: `pro-f2-mybids-empty-comfortable-light-l.png`.
+
+**Q1M-07 (should). The Filters and Bid sheets are small form sheets that cut off their content**
+- Device: Pro and mini.
+- Actual: Filters opens at a short height and shows only the first of three switches (on mini the second is half cut). Buy now and Reserve are out of sight with no hint to scroll. The bid sheet cuts the help sentence on mini and hides the summary rows (same as Q1-07 and Q1-08 on iPhone). On the Pro in landscape the bid sheet is fine.
+- Screenshots: `pro-f3-filters-open-comfortable-light-p.png`, `mini-f3-filters-open-comfortable-light-p.png`, `pro-f5-sheet-comfortable-light-l.png`.
+
+**Q1M-09 (should). A bought lot says "No bids yet" next to "Bought for $25,500" (same as Q1-03)**
+- Device: Pro, mini.
+- Screenshots: `pro-f7-after-comfortable-light-p.png`, `mini-f7-after-comfortable-light-p.png`.
+
+**Q1M-10 (should). The UI test target does not build for macOS**
+- Device: Mac. The plan says the UI test target builds for macOS. It does not.
+- Steps: `xcodebuild build-for-testing -scheme TheBlock -destination platform=macOS`.
+- Actual: `BidFlowUITests.swift` fails to compile: `XCUIAccessibilityAuditType` has no member `dynamicType` (and none for `textClipped`). Those audit types are iOS only. I wrapped the file in `#if os(iOS)` in my scratch worktree to get it building; that change is not committed. Q8 (macOS CI job) and Q2 (Mac keyboard path as a UI test) need this fixed first.
+
+**Q1M-08 (nice). A blue selection ring and a blue glow run across the sidebar**
+- Device: Pro, both orientations, light and dark (mini shows the ring without the glow).
+- Actual: the selected row has a blue outline, and the sidebar next to it shows a blue rectangle edge and a cyan glow at the same height. In dark mode it is stronger. This may be the keyboard focus ring and glass sampling that the test harness triggers, so please look at it by hand before fixing.
+- Screenshots: `pro-f2-selected-comfortable-light-l.png`, `pro-f2-selected-compact-dark-l.png`.
+
+**Q1M-11 (nice). On the Mac the bid sheet may have no Return key, and the Bid button has no shortcut (from reading code, not run)**
+- `BidSheetParts.swift` sets `.cancelAction` (Escape) on Cancel but no `.defaultAction` on the confirm button; the detail Bid button has no shortcut. The plan's manual test step 7 ("bid with the keyboard") may need Tab then Space. Please check by hand.
+
+**Q1M-12 (nice). iPad mini landscape hides My bids and its badge behind the sidebar button**
+- Device: mini, landscape. The list and detail fill the screen and the sidebar is collapsed, so the badge count cannot be seen without opening it.
+- Screenshot: `mini-f2-selected-comfortable-light-l.png`.
+
+### The Mac
+
+Not tested. The Mac's screen was locked for the whole session (`CGSSessionScreenIsLocked = 1`), so `xcodebuild test` on macOS hung at the start and a launched TheBlock.app had no window to capture. I did not try to get around the lock. Nothing was verified by eye for: the window at 960x600 and full screen, the keyboard-only path (⌘F, arrow keys, Return, Tab to the bid button, ⌘, Settings, the View and Auction menus), light and dark, and the 10 flows. What I did check: the macOS target builds, and the Mac code reads as expected (split view with minimum window 960x600, ⌘F and ⌘R shortcuts, View menu toggles for Comfortable and Compact, Auction menu with Refresh and Reset, a Settings scene). Q1M-10 and Q1M-11 come from that. This needs a re-run on an unlocked Mac.
+
+### Looked at and fine
+
+- Welcome screen on the Pro, portrait and landscape: centered, readable, Compact card visible (unlike iPhone landscape, Q1-13).
+- Pro landscape: sidebar, list and detail all fit, selection highlight follows the lot, Bid bar and banners fine, Settings sheet fine. Pro in dark mode: contrast and badges readable, glass bid bar readable.
+- Search empty state with the keyboard up, "Clear search and filters", filter chips and the "Filters 2" count, Upcoming and Ended lists, sort.
+- Bid sheet (Pro landscape, mini), placing state, success banner, bar, My bids "Winning", Buy now sheet and result, failure with Try again, reset dialog and result.
+- Photo placeholders show a car icon while loading. No clipped car names on the Comfortable rows in landscape.
+
+### Skipped or not covered
+
+- The Mac, all of it (see above). Flow 9 (offline), covered by Q3.
+- Dark mode: only flows 2, 5 and 6 on the Pro were re-run correctly. Not run in dark on mini at all.
+- Narrow Split View and Stage Manager widths: not set up (no reliable way to drive it from a UI test). The iPad mini portrait layout is the closest thing to a narrow width.
+- Flow 6 and 8 on mini were done once in light only. Flow 8 on the Pro was only checked in Compact. Ended and Upcoming lot detail screens were not opened.
+- A few steps in the first Pro run hit script limits (the dark Compact filter test could not find its chips, and the first mini dark pass was thrown away), not app faults.
+- The machine was under heavy load from other agents for part of the run (the RAM watchdog paused my test runner several times), so timing numbers were not taken.
