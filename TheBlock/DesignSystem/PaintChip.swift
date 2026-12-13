@@ -53,6 +53,11 @@ struct PaintChip: Equatable {
         return PaintChip.contrast(dark, self) >= PaintChip.contrast(light, self) ? dark : light
     }
 
+    /// Words over a photo slot ("Photo unavailable") sit on their own solid card, never on the paint:
+    /// mid tones like Grey or Orange can't reach 4.5:1 with any ink.
+    static let labelFill = PaintChip(hex: 0xF9FAFB)
+    static let labelInk = PaintChip(hex: 0x111827)
+
     static func contrast(_ a: PaintChip, _ b: PaintChip) -> Double {
         let (high, low) = (max(a.luminance, b.luminance), min(a.luminance, b.luminance))
         return (high + 0.05) / (low + 0.05)

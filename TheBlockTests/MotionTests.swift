@@ -130,6 +130,19 @@ struct MotionTests {
         }
     }
 
+    @Test func wordsOverAPhotoSlotReadOnEveryChip() throws {
+        // The card is opaque, so the paint under it doesn't change the words' contrast.
+        #expect(PaintChip.contrast(PaintChip.labelInk, PaintChip.labelFill) >= 4.5)
+        // In the chip's outline ink straight on the paint, the words missed 4.5:1 on some chips
+        // (Grey, Orange), which is why there's a card.
+        let names = Set(try VehicleLoader.loadBundled().map(\.exteriorColor))
+        let onPaint = try names.map { name in
+            let chip = try #require(PaintChip.named(name))
+            return PaintChip.contrast(chip.outline, chip)
+        }
+        #expect(onPaint.contains { $0 < 4.5 })
+    }
+
     @Test func chipsMatchTheMostSpecificWord() {
         #expect(PaintChip.named("Midnight Blue") == PaintChip.named("Dark Blue"))
         #expect(PaintChip.named("Midnight Blue") != PaintChip.named("Blue"))
@@ -159,6 +172,19 @@ struct MotionTests {
         #expect(OfflineBanner.text(since: since, short: false) == "\(headline) Showing the last loaded auctions. Bidding is paused.")
         #expect(OfflineBanner.text(since: since, short: true) == "\(headline) Bidding is paused.")
         #expect(OfflineBanner.headline(since: nil) == "You're offline.")
+    }
+
+    @Test func offlineSinceNamesTheDayWhenItIsNotToday() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+        let since = try Date("2026-12-12T14:05:00Z", strategy: .iso8601)
+        let sameDay = since.addingTimeInterval(3600)
+        let nextDay = since.addingTimeInterval(86_400)
+        let today = OfflineBanner.sinceText(since, now: sameDay, calendar: calendar)
+        let earlier = OfflineBanner.sinceText(since, now: nextDay, calendar: calendar)
+        #expect(today == since.formatted(date: .omitted, time: .shortened))
+        // Another day adds the month and day in front of the time.
+        #expect(earlier.count > today.count)
     }
 
     // MARK: Idea 6, the updates pill

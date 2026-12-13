@@ -33,7 +33,7 @@ struct VehiclePhoto: View {
                     .resizable()
                     .scaledToFill()
                     .transition(.opacity)
-            } else if failed, offersRetry {
+            } else if showsFailure {
                 PhotoFailed(paint: paint) { retries += 1 }
             }
         }
@@ -43,9 +43,15 @@ struct VehiclePhoto: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spokenLabel)
         .accessibilityHidden(accessibilityText == nil)
-        .accessibilityAction(named: "Retry photo") { if failed, offersRetry { retries += 1 } }
+        .accessibilityActions {
+            if showsFailure {
+                Button("Retry photo") { retries += 1 }
+            }
+        }
         .task(id: RequestID(url: url, pixels: pixelSize, reload: reloadToken, retries: retries)) { await load() }
     }
+
+    private var showsFailure: Bool { failed && offersRetry && loaded == nil && cachedImage == nil }
 
     private var spokenLabel: String {
         guard let accessibilityText else { return "" }
@@ -67,7 +73,7 @@ struct VehiclePhoto: View {
         failed = false
         do {
             let image = try await pipeline.image(for: url, size: pixelSize)
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+            withAnimation(reduceMotion ? nil : Motion.photoFade) {
                 loaded = image
                 loadedURL = url
             }
@@ -84,31 +90,36 @@ struct VehiclePhoto: View {
     }
 }
 
-/// A calm failed state for the detail gallery: the outline stays, a short reason, and a 44 pt retry.
+/// A calm failed state for the detail gallery: the outline stays, and a small card with a short
+/// reason and a 44 pt retry. The card is its own solid colour, so its words read at 4.5:1 or more on
+/// every paint chip (`PaintChip.labelInk` on `PaintChip.labelFill`).
 private struct PhotoFailed: View {
     let paint: String?
     let retry: () -> Void
 
     var body: some View {
-        let ink = PaintChip.named(paint ?? "")?.outline.color ?? BlockColor.ink2
-        VStack(spacing: 8) {
-            Spacer(minLength: 0)
+        VStack(spacing: 2) {
             Text("Photo unavailable")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(ink)
             Button(action: retry) {
                 Label("Retry photo", systemImage: "arrow.clockwise")
                     .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 14)
+                    .underline()
+                    .padding(.horizontal, 12)
                     .frame(minHeight: 44)
-                    .background(BlockColor.surface, in: Capsule())
-                    .foregroundStyle(BlockColor.accent)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("photo.retry")
         }
+        .foregroundStyle(PaintChip.labelInk.color)
+        .padding(.top, 10)
+        .padding(.horizontal, 6)
+        .background(PaintChip.labelFill.color, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        // An edge, so the card still shows on white paint.
+        .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(PaintChip.labelInk.color.opacity(0.3)) }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .padding(.bottom, 16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
