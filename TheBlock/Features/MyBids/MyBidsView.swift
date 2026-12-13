@@ -29,7 +29,7 @@ struct MyBidsView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .offlineBanner(isOnline: store.isOnline)
+        .offlineBanner(isOnline: store.isOnline, since: store.offlineSince)
         .onChange(of: store.isOnline) { _, online in
             // Photos that failed while offline try again when the connection is back.
             if online { photoReloadToken += 1 }

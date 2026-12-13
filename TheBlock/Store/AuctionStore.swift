@@ -63,6 +63,9 @@ final class AuctionStore {
     /// without being rebuilt every second.
     private(set) var nowMinute: Date
     private(set) var isOnline: Bool
+    /// When the connection dropped, or nil while online. The offline banner says it, so the buyer
+    /// knows how long the app has been without the server.
+    private(set) var offlineSince: Date?
     /// Lots with a request on its way. One at a time per lot.
     private(set) var inFlight: [String: BidRequest] = [:]
     /// A one-time message for the buyer (for example "Auctions restarted..."). Clear it with `dismissNotice()`.
@@ -151,6 +154,7 @@ final class AuctionStore {
         self.networkProfile = networkProfile
         isOnline = network.isOnline
         deviceIsOnline = network.isOnline
+        offlineSince = network.isOnline ? nil : clock.now
 
         let launchTime = clock.now
         now = launchTime
@@ -521,6 +525,7 @@ final class AuctionStore {
         let wasOnline = isOnline
         isOnline = online
         conditions.isOnline = online
+        if online { offlineSince = nil } else if wasOnline { offlineSince = clock.now }
         guard online, !wasOnline else { return }
         reconnectRefresh = Task { [weak self] in await self?.refresh() }
     }

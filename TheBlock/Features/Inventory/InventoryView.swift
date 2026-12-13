@@ -21,6 +21,8 @@ struct InventoryView: View {
     @State private var resultsCache = InventoryResultsCache()
     /// True for a moment after the first load lands, so the top rows fade in one after another.
     @State private var justLoaded = false
+    /// Failed first loads in a row, for the wait before the next automatic try.
+    @State private var failedLoads = 0
     @FocusState private var searchFocused: Bool
 
     var body: some View {
@@ -30,15 +32,20 @@ struct InventoryView: View {
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar { bigTextToolbar }
-            .offlineBanner(isOnline: store.isOnline)
+            .offlineBanner(isOnline: store.isOnline, since: store.offlineSince)
             .onChange(of: store.isOnline) { _, online in
                 // Photos that failed while offline try again when the connection is back.
                 if online { photoReloadToken += 1 }
             }
             .sheet(isPresented: $showFilters) { filterSheet }
             .onChange(of: store.loadState) { old, new in
-                guard old == .loading, new == .loaded else { return }
-                justLoaded = true
+                switch new {
+                case .failed: failedLoads += 1
+                case .loaded:
+                    failedLoads = 0
+                    if old == .loading { justLoaded = true }
+                case .loading: break
+                }
             }
             .task(id: justLoaded) {
                 guard justLoaded else { return }
@@ -59,7 +66,9 @@ struct InventoryView: View {
         case .loading:
             loadingList
         case .failed(let error):
-            LoadFailedView(error: error) { await store.retry() }
+            LoadFailedView(error: error, failures: max(failedLoads, 1), retriesByItself: !LaunchConfiguration.current.noAutoRetry) {
+                await store.retry()
+            }
         case .loaded:
             loadedList
         }

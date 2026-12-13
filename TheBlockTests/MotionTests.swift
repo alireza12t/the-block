@@ -141,4 +141,23 @@ struct MotionTests {
         #expect(PaintChip.named("Black")!.outline == PaintChip(hex: 0xF3F4F6))
         #expect(PaintChip.named("Pearl White")!.outline == PaintChip(hex: 0x374151))
     }
+
+    // MARK: Idea 7, offline, retry and empty
+
+    @Test func aFailedLoadWaitsLongerEachTimeThenStops() {
+        #expect(RetryBackoff.delay(afterFailures: 1) == 2)
+        #expect(RetryBackoff.delay(afterFailures: 2) == 4)
+        #expect(RetryBackoff.delay(afterFailures: 4) == 16)
+        #expect(RetryBackoff.delay(afterFailures: 5) == nil)
+        #expect(RetryBackoff.delay(afterFailures: 0) == nil)
+    }
+
+    @Test func theOfflineBannerSaysSinceWhenAndStaysShortAtBigSizes() {
+        let since = Date(timeIntervalSinceReferenceDate: 0)
+        let headline = OfflineBanner.headline(since: since)
+        #expect(headline.hasPrefix("Offline since "))
+        #expect(OfflineBanner.text(since: since, short: false) == "\(headline) Showing the last loaded auctions. Bidding is paused.")
+        #expect(OfflineBanner.text(since: since, short: true) == "\(headline) Bidding is paused.")
+        #expect(OfflineBanner.headline(since: nil) == "You're offline.")
+    }
 }

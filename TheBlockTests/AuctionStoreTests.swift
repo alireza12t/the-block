@@ -86,6 +86,29 @@ struct AuctionStoreTests {
         #expect(await service.loads == 2)
     }
 
+    @Test func theStoreRemembersWhenTheConnectionDropped() async throws {
+        let world = StoreWorld()
+        let store = world.makeStore()
+        await store.load()
+        #expect(store.offlineSince == nil)
+        world.clock.advance(by: 90)
+        world.network.set(online: false)
+        #expect(store.offlineSince == StoreWorld.launchTime.addingTimeInterval(90))
+        // Still offline a minute later: the time it dropped stays the same.
+        world.clock.advance(by: 60)
+        world.network.set(online: false)
+        #expect(store.offlineSince == StoreWorld.launchTime.addingTimeInterval(90))
+        world.network.set(online: true)
+        await store.reconnectRefresh?.value
+        #expect(store.offlineSince == nil)
+    }
+
+    @Test func launchingOfflineCountsFromLaunch() {
+        let world = StoreWorld(online: false)
+        let store = world.makeStore()
+        #expect(store.offlineSince == StoreWorld.launchTime)
+    }
+
     // MARK: Bidding and saving
 
     @Test func placingABidWorksAndIsSaved() async throws {

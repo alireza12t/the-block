@@ -289,13 +289,18 @@ struct BidResultBannerView: View {
     let banner: BidResultBanner
     let onDismiss: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: isSuccess ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .font(.title3)
-                .foregroundStyle(isSuccess ? BlockColor.onAccent : BlockColor.warnText)
-                .symbolDraw(isEnabled: isSuccess)
-                .accessibilityHidden(true)
+            // At the accessibility sizes the icon gives its width to the words, so the banner stays shorter.
+            if !typeSize.isAccessibilitySize {
+                Image(systemName: isSuccess ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .font(.title3)
+                    .foregroundStyle(isSuccess ? BlockColor.onAccent : BlockColor.warnText)
+                    .symbolDraw(isEnabled: isSuccess)
+                    .accessibilityHidden(true)
+            }
             Text(banner.message)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(isSuccess ? BlockColor.onAccent : BlockColor.warnInk)

@@ -11,11 +11,18 @@ struct OutbidAlert: Identifiable, Equatable {
     /// The ledger anchor when it happened. A reset changes the anchor, which drops the alert.
     let anchor: Date
     let message: String
+    /// The same facts in fewer words, for the biggest text sizes: the car's name and the price stay.
+    let shortMessage: String
 
     static func make(vehicle: Vehicle, currentBid: Int, anchor: Date = .distantPast, locale: Locale = .current) -> OutbidAlert {
         let name = vehicle.name
         let price = AuctionFormat.price(currentBid, locale: locale)
-        return OutbidAlert(vehicleID: vehicle.id, anchor: anchor, message: "You've been outbid on \(name). Current bid \(price).")
+        return OutbidAlert(
+            vehicleID: vehicle.id,
+            anchor: anchor,
+            message: "You've been outbid on \(name). Current bid \(price).",
+            shortMessage: "Outbid on \(name). Now \(price)."
+        )
     }
 
     /// The alert only stands while the buyer is in the lot, another dealer leads, and it is still live.
@@ -142,6 +149,14 @@ struct OutbidBanner: View {
         alerts.count == 1 ? alerts[0].message : "Outbid on \(alerts.count) lots."
     }
 
+    /// At the accessibility sizes: fewer words, no icon, and the buttons on their own line under the
+    /// text, so the text has the whole width and the banner stays a few lines tall (QA Q2-02).
+    private var isBig: Bool { typeSize.isAccessibilitySize && !isTight }
+
+    private var shownMessage: String {
+        isBig && alerts.count == 1 ? alerts[0].shortMessage : message
+    }
+
     private var showsView: Bool {
         !(alerts.count == 1 && alerts[0].vehicleID == onScreenLotID)
     }
@@ -156,24 +171,23 @@ struct OutbidBanner: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .padding(.top, isTight ? 0 : 12)
-                .symbolBounce(value: alerts.map(\.id))
-                .accessibilityHidden(true)
-            if isTight {
-                tightContent
+        Group {
+            if isBig {
+                bigContent
             } else {
-                roomyContent
+                HStack(alignment: .center, spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .padding(.top, isTight ? 0 : 12)
+                        .symbolBounce(value: alerts.map(\.id))
+                        .accessibilityHidden(true)
+                    if isTight {
+                        tightContent
+                    } else {
+                        roomyContent
+                    }
+                    closeButton
+                }
             }
-            Button(action: dismiss) {
-                Image(systemName: "xmark")
-                    .font(.body.weight(.semibold))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss outbid message")
         }
         .foregroundStyle(BlockColor.warnInk)
         .padding(.leading, 14)
@@ -188,6 +202,36 @@ struct OutbidBanner: View {
             guard !VoiceOver.isRunning else { return }
             try? await Task.sleep(for: .seconds(8))
             if !Task.isCancelled { dismiss() }
+        }
+    }
+
+    private var closeButton: some View {
+        Button(action: dismiss) {
+            Image(systemName: "xmark")
+                .font(.body.weight(.semibold))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Dismiss outbid message")
+    }
+
+    private var bigContent: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(shownMessage)
+                .font(.subheadline.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 10)
+                .padding(.trailing, 14)
+                .accessibilityLabel(message)
+            HStack(spacing: 8) {
+                if showsView { viewButton.frame(minHeight: 44) }
+                Spacer(minLength: 0)
+                closeButton
+            }
+            // The buttons stay a sensible size so the banner stays short.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         }
     }
 

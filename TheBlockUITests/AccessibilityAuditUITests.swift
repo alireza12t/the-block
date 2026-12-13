@@ -398,12 +398,13 @@ final class AccessibilityAuditUITests: XCTestCase {
     func testLoadFailedScreen() throws {
         var shown = false
         for _ in 0..<25 {
-            launch(profile: "unreliable")
+            // The screen would try again by itself in two seconds, in the middle of the audit.
+            launch(profile: "unreliable", extra: ["-noAutoRetry"])
             if app.staticTexts["Couldn't load auctions"].waitForExistence(timeout: 8) { shown = true; break }
         }
         try XCTSkipUnless(shown, "The Unreliable profile did not fail the first load in 25 launches")
         try checkpoint("inventory-load-failed")
-        try assertReachable(app.buttons["Retry"], screen: "inventory-load-failed")
+        try assertReachable(app.buttons["inventory.retry"], screen: "inventory-load-failed")
     }
 
     /// Offline (Settings, "Simulate offline"): the banner on the list, the paused bid bar, and the reason in the bid sheet.
@@ -414,16 +415,21 @@ final class AccessibilityAuditUITests: XCTestCase {
         try setToggle("settings.simulateOffline", on: true)
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'offline'")).firstMatch.waitForExistence(timeout: 5))
         try checkpoint("offline-list")
-        if revealFirstRow() {
+        // Q2-01 (fixed): the banner is short at the biggest sizes and its X folds it into a one-line strip,
+        // so a lot row can always be reached.
+        var reached = revealFirstRow()
+        let hide = app.buttons["offline.hide"].firstMatch
+        if !reached, hide.exists {
+            hide.tap()
+            try checkpoint("offline-list-banner-folded")
+            reached = revealFirstRow()
+        }
+        XCTAssertTrue(reached, "A lot row should be reachable while offline")
+        if reached {
             try openFirstLot()
             XCTAssertTrue(app.staticTexts["detail.bar.reason"].waitForExistence(timeout: 10))
             try checkpoint("offline-detail")
             goBack()
-        } else {
-            // Q2-01: at AX5 on an iPhone SE the offline banner (which can't be dismissed) fills the screen and no lot can be reached.
-            XCTExpectFailure("Q2-01: the offline banner covers the list at the biggest text size", strict: false) {
-                XCTFail("No lot row can be reached while the offline banner shows")
-            }
         }
         try openMyBids()
         try checkpoint("offline-mybids-empty")
