@@ -222,7 +222,7 @@ struct BidBarModel: Equatable {
     /// bid sheet announces that).
     var announcesReason = true
 
-    /// Nil on ended lots: no bar at all.
+    /// Nil when there is nothing to show: ended lots, or you lead and there is no Buy now and no reason.
     static func make(state: LotState, isOnline: Bool, requestInFlight: Bool) -> BidBarModel? {
         switch state.phase {
         case .ended:
@@ -244,6 +244,8 @@ struct BidBarModel: Equatable {
             } else {
                 nil
             }
+            // You lead, nothing to say and no Buy now: the bar would be an empty strip, so there is none.
+            if leads, reason == nil, buyNow == nil { return nil }
             return BidBarModel(
                 primary: .bid(minimum),
                 showsBid: !leads,

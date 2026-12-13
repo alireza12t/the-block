@@ -82,6 +82,7 @@ struct AppShell: View {
         .onChange(of: inventoryPath) { _, _ in pruneDetailSessions() }
         .onChange(of: myBidsPath) { _, _ in pruneDetailSessions() }
         .onChange(of: selectedVehicleID) { _, _ in pruneDetailSessions() }
+        .onChange(of: section) { _, _ in pruneDetailSessions() }
         #if os(iOS)
         .sheet(isPresented: $showSettings) {
             SettingsView()
@@ -90,10 +91,10 @@ struct AppShell: View {
     }
 
     /// The outbid banner goes inside each screen, under the navigation bar, so it never covers it.
-    @ViewBuilder private func banner(onScreen lotID: Vehicle.ID?) -> some View {
+    @ViewBuilder private func banner(onScreen lotID: Vehicle.ID?, inNarrowColumn: Bool) -> some View {
         let alerts = showsBanner ? outbid.alerts : []
         if !alerts.isEmpty {
-            OutbidBanner(alerts: alerts, onScreenLotID: lotID) {
+            OutbidBanner(alerts: alerts, onScreenLotID: lotID, inNarrowColumn: inNarrowColumn) {
                 outbid.dismissAll()
                 if alerts.count == 1 { open(alerts[0].vehicleID) } else { openMyBids() }
             } dismiss: {
@@ -104,31 +105,32 @@ struct AppShell: View {
     }
 
     /// `onScreen` is the lot this screen already shows, so its banner skips the View button.
-    private func withBanner<Content: View>(_ content: Content, onScreen lotID: Vehicle.ID? = nil) -> some View {
+    /// `inNarrowColumn` is the split view's list column, where the banner uses its one-line form.
+    private func withBanner<Content: View>(_ content: Content, onScreen lotID: Vehicle.ID? = nil, inNarrowColumn: Bool = false) -> some View {
         content
-            .safeAreaInset(edge: .top, spacing: 0) { banner(onScreen: lotID) }
+            .safeAreaInset(edge: .top, spacing: 0) { banner(onScreen: lotID, inNarrowColumn: inNarrowColumn) }
             .animation(reduceMotion ? nil : .default, value: outbid.alerts.map(\.id))
     }
 
-    /// Keeps the open lot when an iPad window changes between tabs and split view.
-    private func carrySelection(toTabs tabs: Bool) {
-        if tabs {
-            guard let id = selectedVehicleID else { return }
-            if section == .myBids {
-                if myBidsPath.last != id { myBidsPath.append(id) }
-            } else if inventoryPath.last != id {
-                inventoryPath.append(id)
-            }
-        } else {
-            selectedVehicleID = (section == .myBids ? myBidsPath.last : inventoryPath.last) ?? selectedVehicleID
+    private var selection: ShellSelection {
+        get { ShellSelection(section: section, selectedID: selectedVehicleID, inventoryPath: inventoryPath, myBidsPath: myBidsPath) }
+        nonmutating set {
+            selectedVehicleID = newValue.selectedID
+            inventoryPath = newValue.inventoryPath
+            myBidsPath = newValue.myBidsPath
         }
     }
 
-    /// A lot that is no longer open in either list gets a fresh screen next time.
+    /// Keeps the open lot when a window changes between tabs and split view (an iPad, or a Pro Max turning).
+    private func carrySelection(toTabs tabs: Bool) {
+        var carried = selection
+        carried.carry(toTabs: tabs)
+        selection = carried
+    }
+
+    /// A screen that is no longer open gets a fresh one next time.
     private func pruneDetailSessions() {
-        var open = Set(inventoryPath + myBidsPath)
-        if let selectedVehicleID { open.insert(selectedVehicleID) }
-        detailSessions.prune(keeping: open)
+        detailSessions.prune(keeping: selection.openKeys)
     }
 
     private func openMyBids() {
@@ -165,7 +167,7 @@ struct AppShell: View {
                     withBanner(InventoryView(mode: .push(open: { id in if inventoryPath.last != id { inventoryPath.append(id) } }), query: $inventoryQuery, showFilters: $showFilters))
                         .toolbar { settingsButton }
                         .navigationDestination(for: Vehicle.ID.self) { id in
-                            withBanner(VehicleDetailHost(vehicle: store.vehicle(withID: id)), onScreen: id)
+                            withBanner(VehicleDetailHost(vehicle: store.vehicle(withID: id), stack: .inventory), onScreen: id)
                         }
                 }
             }
@@ -177,7 +179,7 @@ struct AppShell: View {
                     ))
                     .toolbar { settingsButton }
                     .navigationDestination(for: Vehicle.ID.self) { id in
-                        withBanner(VehicleDetailHost(vehicle: store.vehicle(withID: id)), onScreen: id)
+                        withBanner(VehicleDetailHost(vehicle: store.vehicle(withID: id), stack: .myBids), onScreen: id)
                     }
                 }
             }
@@ -214,7 +216,7 @@ struct AppShell: View {
                 case .myBids:
                     MyBidsView(mode: .select($selectedVehicleID), browseInventory: { section = .inventory })
                 }
-            }, onScreen: selectedVehicleID)
+            }, onScreen: selectedVehicleID, inNarrowColumn: true)
             #if os(iOS)
             .toolbar { settingsButton }
             #endif
@@ -222,7 +224,7 @@ struct AppShell: View {
             .navigationSplitViewColumnWidth(min: 300, ideal: 380, max: 520)
             #endif
         } detail: {
-            VehicleDetailHost(vehicle: selectedVehicleID.flatMap { store.vehicle(withID: $0) })
+            VehicleDetailHost(vehicle: selectedVehicleID.flatMap { store.vehicle(withID: $0) }, stack: section ?? .inventory)
         }
         #if os(macOS)
         .frame(minWidth: 960, minHeight: 600)

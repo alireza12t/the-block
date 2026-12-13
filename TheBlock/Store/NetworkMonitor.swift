@@ -54,13 +54,14 @@ final class NetworkMonitor: NetworkStatus {
 /// The network settings the service reads on every call. Its own small object, so the service can
 /// be built before the store finishes initializing.
 final class NetworkConditions: Sendable {
+    #if DEBUG
     private let state: Mutex<(profile: NetworkProfile, isOnline: Bool, failNext: Bool)>
 
     init(profile: NetworkProfile, isOnline: Bool) {
         state = Mutex((profile, isOnline, false))
     }
 
-    /// When set, the next bid or Buy now fails as if the network dropped. A test hook.
+    /// When set, the next bid or Buy now fails as if the network dropped. A Debug-only test hook.
     var failsNextRequest: Bool {
         get { state.withLock { $0.failNext } }
         set { state.withLock { $0.failNext = newValue } }
@@ -73,6 +74,13 @@ final class NetworkConditions: Sendable {
             return state.failNext
         }
     }
+    #else
+    private let state: Mutex<(profile: NetworkProfile, isOnline: Bool)>
+
+    init(profile: NetworkProfile, isOnline: Bool) {
+        state = Mutex((profile, isOnline))
+    }
+    #endif
 
     var profile: NetworkProfile {
         get { state.withLock { $0.profile } }

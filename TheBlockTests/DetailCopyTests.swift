@@ -207,13 +207,10 @@ struct BidBarModelTests {
         #expect(model?.canBuyNow == true)
     }
 
-    @Test func leadingWithoutBuyNowLeavesTheBarEmptyBecausePageSaysWinning() throws {
+    @Test func leadingWithoutBuyNowHasNoBarBecausePageSaysWinning() throws {
         let car = try vehicle(buyNow: nil)
         let leading = state(car, actions: [.bid(vehicleID: "v1", amount: 20_100, at: live)], at: live.addingTimeInterval(1))
-        let model = BidBarModel.make(state: leading, isOnline: true, requestInFlight: false)
-        #expect(model?.showsBid == false)
-        #expect(model?.buyNowPrice == nil)
-        #expect(model?.reason == nil)
+        #expect(BidBarModel.make(state: leading, isOnline: true, requestInFlight: false) == nil)
         #expect(DetailCopy.liveStanding(for: leading)?.headline == "You're winning")
     }
 

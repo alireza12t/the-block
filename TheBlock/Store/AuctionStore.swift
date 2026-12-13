@@ -38,8 +38,10 @@ final class AuctionStore {
         let clock: any AuctionClock
         let profile: @Sendable () async -> NetworkProfile
         let isOnline: @Sendable () async -> Bool
+        #if DEBUG
         /// True once after `failsNextRequest` was set: that bid or Buy now should fail.
         let takeForcedFailure: @Sendable () async -> Bool
+        #endif
     }
 
     // MARK: State the screens read
@@ -78,15 +80,18 @@ final class AuctionStore {
             savedSettings?.networkProfile = networkProfile
         }
     }
-    /// Test hook (Settings, Debug builds): the next bid or Buy now fails as if the network dropped. It
-    /// switches itself off once that request has been through.
+    #if DEBUG
+    /// Test hook (Settings, Debug builds only): the next bid or Buy now fails as if the network dropped.
+    /// It switches itself off once that request has been through. Arming it while a request is already
+    /// in flight can fail that request, which is fine for a test hook.
     var failsNextRequest = false {
         didSet { conditions.failsNextRequest = failsNextRequest }
     }
-    /// Test hook (Settings, Debug builds): the app acts offline whatever the real connection does.
+    /// Test hook (Settings, Debug builds only): the app acts offline whatever the real connection does.
     var simulatesOffline = false {
         didSet { applyConnection() }
     }
+    #endif
     /// Whether simulated dealers answer the buyer's bids. Saved in the ledger with the bids it
     /// applies to, and changed only through `resetDemo(rivalEnabled:)`.
     var rivalEnabled: Bool { ledger.rivalIsOn }
@@ -99,7 +104,7 @@ final class AuctionStore {
     @ObservationIgnored private let backend: AuctionBackend
     @ObservationIgnored private let service: any AuctionService
     @ObservationIgnored private let conditions: NetworkConditions
-    /// What the device's network says, before `simulatesOffline` is applied.
+    /// What the device's network says, before the Debug-only offline simulation is applied.
     @ObservationIgnored private var deviceIsOnline: Bool
     /// Where the network profile and the rival setting are remembered. Nil: nothing is saved (tests, previews).
     @ObservationIgnored private let savedSettings: SavedSettings?
@@ -163,6 +168,7 @@ final class AuctionStore {
             write: ledgerWriter ?? { try ledgerStore.save($0) }
         )
         let conditions = NetworkConditions(profile: networkProfile, isOnline: network.isOnline)
+        #if DEBUG
         let dependencies = ServiceDependencies(
             ledger: backend,
             clock: clock,
@@ -170,8 +176,17 @@ final class AuctionStore {
             isOnline: { conditions.isOnline },
             takeForcedFailure: { conditions.takeForcedFailure() }
         )
+        #else
+        let dependencies = ServiceDependencies(
+            ledger: backend,
+            clock: clock,
+            profile: { conditions.profile },
+            isOnline: { conditions.isOnline }
+        )
+        #endif
         self.backend = backend
         self.conditions = conditions
+        #if DEBUG
         service = serviceFactory?(dependencies) ?? SimulatedAuctionService(
             inventory: inventory,
             ledger: backend,
@@ -180,6 +195,15 @@ final class AuctionStore {
             isOnline: dependencies.isOnline,
             takeForcedFailure: dependencies.takeForcedFailure
         )
+        #else
+        service = serviceFactory?(dependencies) ?? SimulatedAuctionService(
+            inventory: inventory,
+            ledger: backend,
+            clock: clock,
+            profile: dependencies.profile,
+            isOnline: dependencies.isOnline
+        )
+        #endif
 
         network.onChange = { [weak self] online in self?.connectionChanged(online: online) }
     }
@@ -342,7 +366,9 @@ final class AuctionStore {
         if case .placed(let receipt) = outcome, receipt.acceptedAt > now { now = receipt.acceptedAt }
         refreshStates(emitEvents: !epochChanged)
         // A requested failure is used up by the request that took it.
+        #if DEBUG
         if failsNextRequest, !conditions.failsNextRequest { failsNextRequest = false }
+        #endif
         return outcome
     }
 
@@ -487,7 +513,11 @@ final class AuctionStore {
 
     /// What the app treats as the connection: the device's, unless offline is being simulated.
     private func applyConnection() {
+        #if DEBUG
         let online = deviceIsOnline && !simulatesOffline
+        #else
+        let online = deviceIsOnline
+        #endif
         let wasOnline = isOnline
         isOnline = online
         conditions.isOnline = online

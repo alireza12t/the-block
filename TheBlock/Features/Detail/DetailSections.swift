@@ -90,6 +90,7 @@ struct DetailConditionSection: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(vehicle.gradeBand.rawValue).font(.headline).foregroundStyle(BlockColor.ink)
+                    .accessibilityIdentifier("detail.gradeBand")
                 segments
                 Text(DetailCopy.gradeSummary(vehicle.conditionGrade)).font(.footnote).foregroundStyle(BlockColor.ink2)
                     .accessibilityIdentifier("detail.gradeSummary")

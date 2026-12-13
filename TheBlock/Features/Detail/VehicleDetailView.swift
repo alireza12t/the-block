@@ -10,6 +10,8 @@ enum DetailSheet: String, Identifiable {
 /// One car: photos, auction status and price, condition, damage, specs, seller, and the bid bar.
 struct VehicleDetailView: View {
     let vehicle: Vehicle
+    /// The list the lot was opened from, so the same lot in two lists keeps two bid sessions.
+    let stack: ShellSection
 
     @Environment(AuctionStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -21,7 +23,7 @@ struct VehicleDetailView: View {
     /// the switch between tabs and split view.
     @Environment(DetailSessions.self) private var sessions
 
-    private var session: DetailSession { sessions.session(for: vehicle.id) }
+    private var session: DetailSession { sessions.session(for: DetailKey(stack: stack, lotID: vehicle.id)) }
     private var bidFlow: BidFlow { session.bidFlow }
 
     var body: some View {
