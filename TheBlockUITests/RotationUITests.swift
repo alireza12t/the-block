@@ -1,5 +1,7 @@
 import XCTest
 
+#if os(iOS)
+
 /// Turning the phone must not throw away open work. On a Pro Max the turn also switches from tabs to
 /// the split view; on other phones it only changes the shape, and the same things must hold.
 final class RotationUITests: XCTestCase {
@@ -87,3 +89,4 @@ final class RotationUITests: XCTestCase {
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Filters · 1'")).firstMatch.waitForExistence(timeout: 5))
     }
 }
+#endif
