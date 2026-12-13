@@ -127,9 +127,9 @@ struct ComfortableRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let photoSize {
-                VehiclePhoto(url: content.vehicle.imageURLs.first, size: photoSize, reloadToken: reloadToken)
+                VehiclePhoto(url: content.vehicle.imageURLs.first, size: photoSize, paint: content.vehicle.exteriorColor, reloadToken: reloadToken)
             } else {
-                PhotoPlaceholder()
+                PhotoPlaceholder(paint: content.vehicle.exteriorColor)
                     .aspectRatio(16.0 / 9.0, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
@@ -173,7 +173,7 @@ struct CompactRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            VehiclePhoto(url: content.vehicle.imageURLs.first, size: photoSize, reloadToken: reloadToken)
+            VehiclePhoto(url: content.vehicle.imageURLs.first, size: photoSize, paint: content.vehicle.exteriorColor, reloadToken: reloadToken)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(content.shortTitle)

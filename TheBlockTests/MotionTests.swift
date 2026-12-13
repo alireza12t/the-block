@@ -117,4 +117,28 @@ struct MotionTests {
         #expect(SkeletonTiming.fadeDelay(row: SkeletonTiming.fadedRows) == nil)
         #expect(SkeletonTiming.quietPeriod == .milliseconds(300))
     }
+
+    // MARK: Idea 5, paint chips
+
+    @Test func everyColourInTheDataHasAChipWithAReadableOutline() throws {
+        let vehicles = try VehicleLoader.loadBundled()
+        let names = Set(vehicles.map(\.exteriorColor))
+        #expect(names.count > 20)
+        for name in names {
+            let chip = try #require(PaintChip.named(name), "No chip for \(name)")
+            #expect(PaintChip.contrast(chip.outline, chip) >= 3, "Outline on \(name)")
+        }
+    }
+
+    @Test func chipsMatchTheMostSpecificWord() {
+        #expect(PaintChip.named("Midnight Blue") == PaintChip.named("Dark Blue"))
+        #expect(PaintChip.named("Midnight Blue") != PaintChip.named("Blue"))
+        #expect(PaintChip.named("Rapid Red") == PaintChip.named("Red"))
+        #expect(PaintChip.named("Burgundy") != PaintChip.named("Red"))
+        #expect(PaintChip.named("Shadow Black") == PaintChip.named("black"))
+        #expect(PaintChip.named("Unobtainium") == nil)
+        // Dark paint gets a light outline, light paint a dark one.
+        #expect(PaintChip.named("Black")!.outline == PaintChip(hex: 0xF3F4F6))
+        #expect(PaintChip.named("Pearl White")!.outline == PaintChip(hex: 0x374151))
+    }
 }

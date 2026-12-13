@@ -46,6 +46,9 @@ struct AppShell: View {
     /// Each open lot's bid sheet and amount, kept here for the same reason.
     @State private var detailSessions = DetailSessions()
     @State private var confirmingReset = false
+    /// Where a pushed lot zooms from, one per stack (iPhone).
+    @Namespace private var inventoryZoom
+    @Namespace private var myBidsZoom
 
     private var myBidsBadge: Int { store.outbidCount }
 
@@ -175,8 +178,10 @@ struct AppShell: View {
                         .toolbar { settingsButton }
                         .navigationDestination(for: Vehicle.ID.self) { id in
                             withBanner(VehicleDetailHost(vehicle: store.vehicle(withID: id), stack: .inventory), onScreen: id)
+                                .lotZoomDestination(id: id, in: inventoryZoom)
                         }
                 }
+                .environment(\.lotZoomNamespace, inventoryZoom)
             }
             Tab(ShellSection.myBids.title, systemImage: ShellSection.myBids.symbol, value: ShellSection.myBids) {
                 NavigationStack(path: $myBidsPath) {
@@ -187,8 +192,10 @@ struct AppShell: View {
                     .toolbar { settingsButton }
                     .navigationDestination(for: Vehicle.ID.self) { id in
                         withBanner(VehicleDetailHost(vehicle: store.vehicle(withID: id), stack: .myBids), onScreen: id)
+                            .lotZoomDestination(id: id, in: myBidsZoom)
                     }
                 }
+                .environment(\.lotZoomNamespace, myBidsZoom)
             }
             .badge(myBidsBadge)
         }

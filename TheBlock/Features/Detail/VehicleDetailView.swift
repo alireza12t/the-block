@@ -139,6 +139,7 @@ struct VehicleDetailView: View {
         DetailPhotoGallery(
             urls: vehicle.imageURLs,
             title: vehicle.nameWithTrim,
+            paint: vehicle.exteriorColor,
             reloadToken: store.isOnline ? 1 : 0,
             aspectRatio: aspectRatio
         )
