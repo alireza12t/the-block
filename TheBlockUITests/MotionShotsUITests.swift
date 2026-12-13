@@ -90,6 +90,46 @@ final class MotionShotsUITests: XCTestCase {
         pause(1.5)
     }
 
+    /// Idea 5's failed state: every photo fails, so the gallery shows the paint chip and its
+    /// "Photo unavailable" card.
+    func testPhotoUnavailable() throws {
+        launch(["-failPhotos"])
+        try openFirstLot()
+        XCTAssertTrue(app.buttons["photo.retry"].waitForExistence(timeout: 10))
+        pause(0.5)
+        shot("photo-unavailable")
+    }
+
+    /// The outbid banner's View opens the lot with a plain push, not a zoom out of a row that isn't on
+    /// screen, and Back returns to the list.
+    func testOutbidViewPush() throws {
+        // The rival answers on the live clock. On A-0003 it answers a $10,400 bid (as in testReserveMet).
+        launch(["-rival", "on"])
+        try search("A-0003")
+        try openFirstLot()
+        app.buttons["detail.bid"].tap()
+        let confirm = app.buttons["bid.confirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        for _ in 0..<3 { app.buttons["bid.chip.100"].tap() }
+        // The Fast profile drops a request now and then: the same button then says Try again.
+        for _ in 0..<3 {
+            confirm.tap()
+            if app.staticTexts["bid.banner.message"].waitForExistence(timeout: 10) { break }
+        }
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let view = app.buttons["outbid.view"]
+        XCTAssertTrue(view.waitForExistence(timeout: 30), "The rival should outbid within about 10 seconds")
+        pause(0.5)
+        mark("view")
+        view.tap()
+        XCTAssertTrue(app.buttons["detail.bid"].waitForExistence(timeout: 5))
+        pause(1.2)
+        shot("outbid-view-detail")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        pause(1.5)
+        shot("outbid-view-back")
+    }
+
     /// Ideas 3 and 6, on the real clock. The first three lots end three minutes after a fresh ledger
     /// starts. In their last minute the ring and its ticks show; then, with the list scrolled down,
     /// they end and the pill counts them instead of the rows jumping.

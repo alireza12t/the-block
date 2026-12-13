@@ -37,7 +37,8 @@ struct AppShell: View {
     @State private var inventoryPath: [Vehicle.ID] = []
     @State private var myBidsPath: [Vehicle.ID] = []
     /// Lots the outbid banner opened. They push without the zoom: their row may be off screen, or
-    /// under another lot's detail, and the zoom would grow out of the wrong place.
+    /// under another lot's detail, and the zoom would grow out of the wrong place. A row tap on the
+    /// lot clears it. It is not pruned on pop, so the detail on its way out keeps its transition.
     @State private var openedFromBanner: Set<Vehicle.ID> = []
     @State private var showSettings = false
     /// iPad: the list and the detail both show from the start, whatever the size or turn.
@@ -87,8 +88,8 @@ struct AppShell: View {
         .focusedSceneValue(\.confirmingReset, $confirmingReset)
         .onChange(of: usesTabs) { _, tabs in carrySelection(toTabs: tabs) }
         .environment(detailSessions)
-        .onChange(of: inventoryPath) { _, _ in pruneDetailSessions(); pruneBannerOpens() }
-        .onChange(of: myBidsPath) { _, _ in pruneDetailSessions(); pruneBannerOpens() }
+        .onChange(of: inventoryPath) { _, _ in pruneDetailSessions() }
+        .onChange(of: myBidsPath) { _, _ in pruneDetailSessions() }
         .onChange(of: selectedVehicleID) { _, _ in pruneDetailSessions() }
         .onChange(of: section) { _, _ in pruneDetailSessions() }
         #if os(iOS)
@@ -167,10 +168,6 @@ struct AppShell: View {
         } else {
             selectedVehicleID = id
         }
-    }
-
-    private func pruneBannerOpens() {
-        openedFromBanner.formIntersection(inventoryPath + myBidsPath)
     }
 
     /// A row tap: the detail zooms out of that row.

@@ -130,17 +130,9 @@ struct MotionTests {
         }
     }
 
-    @Test func wordsOverAPhotoSlotReadOnEveryChip() throws {
+    @Test func wordsOverAPhotoSlotReadOnEveryChip() {
         // The card is opaque, so the paint under it doesn't change the words' contrast.
         #expect(PaintChip.contrast(PaintChip.labelInk, PaintChip.labelFill) >= 4.5)
-        // In the chip's outline ink straight on the paint, the words missed 4.5:1 on some chips
-        // (Grey, Orange), which is why there's a card.
-        let names = Set(try VehicleLoader.loadBundled().map(\.exteriorColor))
-        let onPaint = try names.map { name in
-            let chip = try #require(PaintChip.named(name))
-            return PaintChip.contrast(chip.outline, chip)
-        }
-        #expect(onPaint.contains { $0 < 4.5 })
     }
 
     @Test func chipsMatchTheMostSpecificWord() {

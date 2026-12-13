@@ -113,6 +113,9 @@ private struct PhotoFailed: View {
             .accessibilityIdentifier("photo.retry")
         }
         .foregroundStyle(PaintChip.labelInk.color)
+        // The photo is a fixed box, so the card's text stops growing at the largest standard size.
+        // VoiceOver still reads "Photo unavailable" in the photo's label at any size.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .padding(.top, 10)
         .padding(.horizontal, 6)
         .background(PaintChip.labelFill.color, in: RoundedRectangle(cornerRadius: 12, style: .continuous))

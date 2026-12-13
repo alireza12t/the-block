@@ -33,7 +33,7 @@ struct LoadFailedView: View {
                         }
                         Text(secondsLeft > 0 ? "Retrying in \(secondsLeft) s" : "Retrying…")
                             .monospacedDigit()
-                            .accessibilityLabel(secondsLeft > 0 ? "Retrying in \(secondsLeft) seconds" : "Retrying")
+                            .accessibilityLabel(secondsLeft > 1 ? "Retrying in \(secondsLeft) seconds" : secondsLeft == 1 ? "Retrying in 1 second" : "Retrying")
                     }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(BlockColor.ink)
