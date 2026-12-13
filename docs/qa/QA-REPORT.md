@@ -622,3 +622,108 @@ Counts: 0 must, 1 should, 6 nice. 7 in total.
 - Reset demo while a bid is on its way, and Reset with the bid sheet open: not reachable on iPhone or iPad (see rows 10 and 11).
 - Dark mode, text sizes and rotation: other steps.
 - Timing numbers are simulator numbers: the profile waits are measured from the test runner and include its own overhead.
+
+## QMotion: motion and loading
+
+Step: QA of the eight motion and loading ideas from PR 18. Build: main at a4e5380, Debug, simulator. No app code was changed.
+
+### Devices
+
+| Device | OS | Notes |
+|---|---|---|
+| iPhone 17 | iOS 26.2 | Liquid Glass |
+| iPhone SE (3rd gen) | iOS 18.6 | no glass |
+| iPad Pro 13 inch (M5) | iOS 26.2 | split view |
+
+### How it was run
+
+- One exploration class, `TheBlockUITests/QMotionExploreUITests.swift`, skipped unless `QMOTION_EXPLORE` is set. It walks skeleton, list, search, bid (rival on, slow send), offline, `-failFirstLoads`, `-failPhotos` and a reserve lot, saving a still at each step. Plus a 4 minute real clock run for the ring and the updates pill, and `-networkProfile` cold launches.
+- Conditions were set with `simctl` (Reduce Motion, content size AX3 and AX5, dark, Increase Contrast). Each one's effect was logged by the test at start and confirmed.
+- Stills cannot show motion. I made short videos of the default sweep and clock run on i17 and SE, and cut frames. Motion quality is judged from frames only.
+- Full UI suite: SE 18.6 74 tests, 45 skipped, 1 failed (`BidFlowUITests.testBidScreensPassAccessibilityAudit`, Contrast, already failing on main). i17 75 tests, 46 skipped, 1 failed once (`AccessibilityAuditUITests.testMyBidsInEveryState`, a tap not found); it passed on two reruns, so treated as flaky. 0 new failures.
+
+### Coverage (P pass, F finding, NC not checked)
+
+| Idea | Default | Reduce Motion | AX3 | AX5 | Dark | Contrast | VoiceOver |
+|---|---|---|---|---|---|---|---|
+| 1 Odometer price roll | P | P | P (tag hidden by design) | P | P | P | NC (labels only) |
+| 2 Bid button is the status | P | P | P | F QM-06 | P | P | labels read, NC spoken |
+| 3 Reserve lock | P | P | P | P | P | P | NC (haptic, announcement) |
+| 4 Countdown ring | P | P | P | P | P | P | labels P |
+| 5 Skeleton | F QM-03 | P (static) | P | P | F QM-04 | P | NC |
+| 6 Chips and zoom | P | P | P | P | P (light chips glare) | P | NC |
+| 7 Updates pill | P | NC | NC | NC | NC | NC | label P |
+| 8 Offline, retry, empty | F QM-01 QM-02 | P | P | F QM-05 | P | P | NC |
+
+Columns above hold on i17 and SE. iPad ran the sweep in default, Reduce Motion, AX3, AX5, dark and Increase Contrast with no new problems; the iPad AX5 sweep (`shots/qmotion/pad-ax5-sheet.jpg`) looked right. Pill: i17, SE and iPad default only (4 minute clock). Network: `-failFirstLoads 2` recovers by itself on i17, SE and iPad; `-failFirstLoads 5` stops after 4 tries and manual Retry works (SE); `-failPhotos` shows the photo unavailable card and Retry photo (all). Profiles (i17, cold launches): Fast list in 0.2 s, 3 of 3. Realistic 1 of 5 launches showed the failed screen (list back after 4.7 s by itself). Unreliable 3 of 8 showed it (list back after 4 to 10 s by itself).
+
+### Problems
+
+Counts: 0 must, 1 should, 5 nice.
+
+**QM-01 (should). On the offline lot, the "Bidding is paused" card covers the badge and countdown**
+- Device: SE 18.6, default (also dark and Reduce Motion).
+- Steps: Settings, simulate offline, open a live lot.
+- Expected: the status badge and "Ends in" stay readable.
+- Actual: at scroll top the floating card sits on the ENDING SOON badge and the countdown.
+- Severity: should. The user is offline and cannot bid, but the clock is the one thing they still want.
+- Screenshots: `shots/qmotion/se-default-14-offline-detail.png`.
+
+**QM-02 (nice). Manual Retry taps use up the automatic tries, and the user can see it**
+- Device: SE 18.6 (store logic, same on all).
+- Steps: `-failFirstLoads 9`. Tap Retry now three times quickly.
+- Expected: the automatic tries (2, 4, 8, 16 s) are about waiting, not tapping.
+- Actual: each failed manual try counts. The wait after the second tap is 16 s, and after the third the screen says "It stopped trying by itself." after about 8 s.
+- Severity: nice. A user who taps gets less help, not more.
+- Notes: `shots/qmotion/se-testManualRetryCountsTowardAutoRetries-notes.log`.
+
+**QM-03 (nice). The skeleton leaves out the search field, the segments and the Filters row**
+- Device: i17, SE (iPad shows its own placeholder).
+- Steps: launch with the realistic profile.
+- Expected: the rows do not move when data lands.
+- Actual: the first row jumps down about 250 pt.
+- Severity: nice.
+- Screenshots: `shots/qmotion/i17-default-02-skeleton-700ms.png`, `i17-default-03-list.png`.
+
+**QM-04 (nice). In dark mode the headlight sweep is harsh**
+- Device: i17, SE.
+- Actual: the band is near white on the dark blocks and has a hard diagonal top edge.
+- Severity: nice.
+- Screenshots: `shots/qmotion/i17-dark-01-skeleton-100ms.png`.
+
+**QM-05 (nice). SE at AX5: Retry now is below the fold on a failed first load**
+- Device: SE 18.6, AX5.
+- Actual: title and message fill the screen. Retry now is not hittable until one drag up (then it is).
+- Severity: nice.
+- Screenshots: `shots/qmotion/se-ax5-17-load-failed-1.png`.
+
+**QM-06 (nice). At AX5 the bid sheet clips the +$100 chip behind the confirm button**
+- Device: i17 AX5 (seen on the iPad AX5 and i17 contact sheets too).
+- Severity: nice. Matches Q2-08 in spirit.
+- Screenshots: `shots/qmotion/i17-ax5-06-bid-sheet.png`.
+
+### Risks asked about
+
+1. SE 18.6 search with filters: no problem. With two filters the field is visible without a pull, and `testSearchAndFilters` passes. See `se-testSearchPullDownWithFilters-41-filtered-list.png`.
+2. Manual Retry counts toward the 4 tries and is visible: QM-02.
+3. Banner-pushed lot, then My bids, then Back: not reachable by UI, because the tab bar is hidden on a pushed lot on iPhone. Code read: one `openedFromBanner` set keyed by lot id is shared by both stacks and cleared by a row tap. After Back the reachable flow showed no problem in stills.
+4. Jank: not measured. No frame-time tool was used; stills and two videos only.
+5. `testBidScreensPassAccessibilityAudit` on SE: the Contrast hits are on text that sits under the bid bar or the nav bar ("No reserve", "The highest bid wins...", "ENDING SOON" at the top edge). Elements clear of the bars pass. It looks like the audit sampling the bar material, not a real contrast problem, but I did not measure it by hand.
+
+### Looked at and fine
+
+- Odometer roll, "+$100 · just now" tag, outbid banner, bid button states (Place, Placing, You're winning) and its Reduce Motion crossfade.
+- Reserve lock: label changes from "Reserve not met yet" to "Reserve met: this car will sell".
+- Ring labels step "Ends in 2 minutes", "1 minute", "30 seconds"; no flashing in the frames.
+- Updates pill: "3 updates waiting. Show them"; rows hold order; scrolling to the top clears it and applies. Counts in the segments update at once.
+- Auto retry: 2, 4, 8, 16 s then stop; "Retrying in N s" in text with no ring under Reduce Motion.
+- Zoom from the list and chips: no wrong-source frame seen.
+
+### Could not verify
+
+- Haptics, and any spoken VoiceOver output or announcements ("List updated", "Reserve met", countdown). Only accessibility labels were read.
+- The "Still loading" note after 3 s: no launch flag can hold a load that long (realistic is 0.6 to 2 s). Code read only.
+- Smoothness, dropped frames and CPU: not measured.
+- Risk 3 by UI (unreachable).
+- Pill on Reduce Motion, text sizes, dark and contrast: not run (clock run is default only).
+- On iPad the pill rows list came back empty from the test query (cells, not buttons); the pill itself was found and cleared.
