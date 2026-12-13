@@ -15,11 +15,13 @@ final class BidFlowUITests: XCTestCase {
             let id = issue.element?.identifier ?? ""
             let label = issue.element?.label ?? ""
             switch issue.auditType {
+#if os(iOS)
             case .dynamicType:
                 if issue.element == nil { return true }
                 if ["bid.cancel", "bid.confirm", "detail.countdown"].contains(id) { return true }
                 if id.hasPrefix("bid.amount") || id.hasPrefix("bid.summary") { return true }
                 return label == "1 / 6" || label == "ENDING SOON"
+#endif
             case .textClipped:
                 if issue.element == nil { return true }
                 return id.hasPrefix("bid.amount") || id.hasPrefix("bid.summary") || id == "detail.countdown"
