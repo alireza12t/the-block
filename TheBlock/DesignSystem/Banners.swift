@@ -96,7 +96,7 @@ private struct OfflineStrip: View {
     }
 }
 
-/// "Back online", for two seconds after the connection returns, then it gets out of the way.
+/// "Back online", for three seconds after the connection returns, then it gets out of the way.
 private struct BackOnlineStrip: View {
     var body: some View {
         Label("Back online. Bidding is on again.", systemImage: "checkmark.circle.fill")
@@ -202,7 +202,7 @@ private struct OfflineBannerModifier: ViewModifier {
             }
             .task(id: showsBackOnline) {
                 guard showsBackOnline else { return }
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(for: Motion.tagLifetime)
                 if !Task.isCancelled { showsBackOnline = false }
             }
     }
