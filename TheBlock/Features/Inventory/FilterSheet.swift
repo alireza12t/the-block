@@ -53,7 +53,7 @@ struct FilterSheet: View {
         #if os(macOS)
         .frame(minWidth: 380, minHeight: 440)
         #else
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         #endif
     }
 
@@ -84,9 +84,6 @@ struct FilterSheet: View {
     private var titleAndBuyingSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             sectionTitle("Title and buying")
-            Text("Auction status is the Live / Upcoming / Ended switch on the list.")
-                .font(.footnote)
-                .foregroundStyle(BlockColor.ink2)
             VStack(spacing: 0) {
                 switchRow("Clean title only", isOn: $query.cleanTitleOnly, keyPath: \.cleanTitleOnly)
                 Divider()
@@ -96,6 +93,9 @@ struct FilterSheet: View {
             }
             .padding(.horizontal, 14)
             .background(BlockColor.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Text("Auction status is the Live / Upcoming / Ended switch on the list.")
+                .font(.footnote)
+                .foregroundStyle(BlockColor.ink2)
         }
     }
 

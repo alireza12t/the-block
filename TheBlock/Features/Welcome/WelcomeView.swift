@@ -27,6 +27,18 @@ struct WelcomeView: View {
     @AppStorage(WelcomeSetting.storageKey) private var hasSeenWelcome = false
     /// Held here until Continue, so backing out of the choice changes nothing.
     @State private var choice: BrowsingView?
+    #if os(iOS)
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    #endif
+
+    /// A phone on its side is too short for two stacked cards: the second would hide below the fold.
+    private var sideBySide: Bool {
+        #if os(iOS)
+        verticalSizeClass == .compact
+        #else
+        false
+        #endif
+    }
 
     private var selected: BrowsingView { choice ?? browsingView }
 
@@ -45,25 +57,32 @@ struct WelcomeView: View {
                         .font(.title3)
                         .foregroundStyle(BlockColor.ink2)
                 }
-                VStack(spacing: 10) {
-                    ForEach(Array(BrowsingView.allCases.enumerated()), id: \.element) { index, option in
-                        WelcomeChoiceCard(option: option, position: index + 1, count: BrowsingView.allCases.count, isSelected: selected == option) {
-                            choice = option
-                        }
-                    }
-                }
+                choices
                 Text("Bidding works the same in both. You can change this any time in Settings.")
                     .font(.subheadline)
                     .foregroundStyle(BlockColor.ink2)
             }
-            .padding(20)
-            .frame(maxWidth: 560, alignment: .leading)
+            .padding(sideBySide ? 12 : 20)
+            .frame(maxWidth: sideBySide ? 900 : 560, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom, spacing: 0) { continueBar }
         .background(BlockColor.background)
         .foregroundStyle(BlockColor.ink)
+    }
+
+    @ViewBuilder private var choices: some View {
+        let cards = ForEach(Array(BrowsingView.allCases.enumerated()), id: \.element) { index, option in
+            WelcomeChoiceCard(option: option, position: index + 1, count: BrowsingView.allCases.count, isSelected: selected == option) {
+                choice = option
+            }
+        }
+        if sideBySide {
+            HStack(alignment: .top, spacing: 12) { cards }
+        } else {
+            VStack(spacing: 10) { cards }
+        }
     }
 
     private var continueBar: some View {

@@ -12,18 +12,23 @@ public actor SimulatedAuctionService: AuctionService {
     private let clock: any AuctionClock
     private let profile: @Sendable () async -> NetworkProfile
     private let isOnline: @Sendable () async -> Bool
+    private let takeForcedFailure: @Sendable () async -> Bool
     private var random: any RandomNumberGenerator & Sendable
 
     /// - Parameters:
     ///   - inventory: where the vehicles come from (the bundled file in the app).
     ///   - profile: asked on every call, so a Settings change applies to the next request.
     ///   - isOnline: asked before the wait and again on arrival. Offline fails at once.
+    ///   - takeForcedFailure: asked once per bid or Buy now, after its wait. When it says yes (and
+    ///     clears itself), that one request fails as unavailable. It never makes a random draw, so
+    ///     seeded runs keep their order. Loading the inventory never asks.
     public init(
         inventory: @escaping @Sendable () async throws -> [Vehicle],
         ledger: any LedgerAccess,
         clock: any AuctionClock,
         profile: @escaping @Sendable () async -> NetworkProfile = { .realistic },
         isOnline: @escaping @Sendable () async -> Bool = { true },
+        takeForcedFailure: @escaping @Sendable () async -> Bool = { false },
         random: any RandomNumberGenerator & Sendable = SystemRandomNumberGenerator()
     ) {
         self.inventory = inventory
@@ -31,6 +36,7 @@ public actor SimulatedAuctionService: AuctionService {
         self.clock = clock
         self.profile = profile
         self.isOnline = isOnline
+        self.takeForcedFailure = takeForcedFailure
         self.random = random
     }
 
@@ -49,6 +55,8 @@ public actor SimulatedAuctionService: AuctionService {
 
     private func send(_ request: BidRequest, vehicleID: String) async throws -> BidReceipt {
         try await goThroughNetwork(\.bid)
+        // Failed on the way: it never reaches the ledger, so nothing is saved.
+        if await takeForcedFailure() { throw AuctionServiceError.serverUnavailable }
         // The request arrives now. Judge it and save it against this exact moment.
         switch await ledger.receive(request, vehicleID: vehicleID, at: clock.now) {
         case .success(let receipt): return receipt

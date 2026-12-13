@@ -36,13 +36,17 @@ enum DetailCopy {
         }
     }
 
-    /// "9 bids · opened at $26,500", "No bids yet", "3 pre-bids · opened at $9,000".
+    /// "9 bids · opened at $26,500", "No bids yet", "3 pre-bids · opened at $9,000", or
+    /// "Bought with Buy now" once a Buy now ended it (a bid count would contradict "Bought for").
     static func bidSummary(for state: LotState, locale: Locale = .current) -> String {
+        if state.isBought { return boughtWithBuyNow }
         let noun: String
         if case .upcoming = state.phase { noun = "pre-bid" } else { noun = "bid" }
         guard state.bidCount > 0 else { return "No bids yet" }
         return "\(plural(state.bidCount, noun)) · opened at \(AuctionFormat.price(state.startingBid, locale: locale))"
     }
+
+    static let boughtWithBuyNow = "Bought with Buy now"
 
     // MARK: Reserve
 
@@ -205,18 +209,21 @@ struct BidBarModel: Equatable {
     }
 
     var primary: Primary
+    /// False when you already lead: the bar then has no Bid button (board B), only Buy now.
+    var showsBid = true
     var canBid: Bool
     /// The Buy now price when the button should be there, else nil.
     var buyNowPrice: Int?
     var canBuyNow: Bool
-    /// Why the bid button is off, in words. Nil when it works or the label says it (opens in ...).
+    /// Why the bid button is off, in words, for the solid card above the buttons. Nil when it works,
+    /// when the label says it (opens in ...), or when you lead: the card in the page says "You're winning".
     var reason: String?
     /// Whether the bar announces `reason` to VoiceOver when it appears. Off for "still sending" (the
-    /// bid sheet announces that) and for "You're winning" while the result banner is up (it says so).
+    /// bid sheet announces that).
     var announcesReason = true
 
-    /// Nil on ended lots: no bar at all.
-    static func make(state: LotState, isOnline: Bool, requestInFlight: Bool, resultBannerShowing: Bool = false) -> BidBarModel? {
+    /// Nil when there is nothing to show: ended lots, or you lead and there is no Buy now and no reason.
+    static func make(state: LotState, isOnline: Bool, requestInFlight: Bool) -> BidBarModel? {
         switch state.phase {
         case .ended:
             return nil
@@ -224,23 +231,28 @@ struct BidBarModel: Equatable {
             return BidBarModel(primary: .opensAt(startsAt), canBid: false, buyNowPrice: nil, canBuyNow: false, reason: nil)
         case .live:
             let minimum = state.minimumNextBid
+            let buyNow = state.buyNowAvailable ? state.buyNowPriceInPlay : nil
+            let leads = state.leader == .buyer
             let reason: String? = if !isOnline {
                 "Bidding is paused while you're offline."
             } else if requestInFlight {
                 "Your last request is still sending. Please wait."
-            } else if state.leader == .buyer {
-                "You're winning."
+            } else if leads {
+                nil
             } else if let cap = state.buyNowPriceInPlay, minimum >= cap {
                 "Bids can't go higher. Use Buy now."
             } else {
                 nil
             }
-            let buyNow = state.buyNowAvailable ? state.buyNowPriceInPlay : nil
+            // You lead, nothing to say and no Buy now: the bar would be an empty strip, so there is none.
+            if leads, reason == nil, buyNow == nil { return nil }
             return BidBarModel(
-                primary: .bid(minimum), canBid: reason == nil, buyNowPrice: buyNow,
+                primary: .bid(minimum),
+                showsBid: !leads,
+                canBid: reason == nil && !leads, buyNowPrice: buyNow,
                 canBuyNow: buyNow != nil && isOnline && !requestInFlight,
                 reason: reason,
-                announcesReason: !requestInFlight && !(state.leader == .buyer && resultBannerShowing)
+                announcesReason: !requestInFlight
             )
         }
     }

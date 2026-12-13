@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import AuctionKit
 
@@ -145,6 +146,78 @@ struct SimulatedAuctionServiceTests {
         }
         #expect(clock.sleeps.count == 1)
         #expect(await ledger.ledger.actions.isEmpty)
+    }
+
+    // MARK: A forced failure
+
+    /// Says yes once when armed, then clears itself, the way the app's test switch does.
+    private final class OneShot: Sendable {
+        private let armed: Mutex<Bool>
+        init(armed: Bool) { self.armed = Mutex(armed) }
+        func arm() { armed.withLock { $0 = true } }
+        var isArmed: Bool { armed.withLock { $0 } }
+        func take() -> Bool { armed.withLock { state in defer { state = false }; return state } }
+    }
+
+    private func serviceWithOneShot(_ shot: OneShot, ledger: InMemoryLedger, clock: ManualClock) -> SimulatedAuctionService {
+        SimulatedAuctionService(
+            inventory: { [Fixture.vehicle()] },
+            ledger: ledger,
+            clock: clock,
+            profile: { .realistic },
+            takeForcedFailure: { shot.take() },
+            random: SeededRandomNumberGenerator(seed: 5)
+        )
+    }
+
+    @Test func aForcedFailureFailsTheNextBidAfterItsWaitAndSavesNothing() async throws {
+        let vehicle = Fixture.vehicle()
+        let clock = ManualClock(now: Fixture.live)
+        let ledger = InMemoryLedger(vehicles: [vehicle])
+        let shot = OneShot(armed: true)
+        let service = serviceWithOneShot(shot, ledger: ledger, clock: clock)
+
+        // Loading the inventory in between does not use it up.
+        _ = try await service.loadInventory()
+        #expect(shot.isArmed)
+
+        let error = await #expect(throws: AuctionServiceError.self) {
+            try await service.placeBid(vehicleID: vehicle.id, amount: 10_000)
+        }
+        #expect(error?.isNetworkFailure == true)
+        #expect(clock.sleeps.count == 2, "the load waited, and so did the bid")
+        #expect(await ledger.ledger.actions.isEmpty)
+        #expect(!shot.isArmed)
+
+        // The one after it goes through.
+        let receipt = try await service.placeBid(vehicleID: vehicle.id, amount: 10_000)
+        #expect(receipt.lot.currentBid == 10_000)
+    }
+
+    @Test func aForcedFailureAlsoHitsBuyNow() async throws {
+        let vehicle = Fixture.vehicle(buyNow: 20_000)
+        let clock = ManualClock(now: Fixture.live)
+        let ledger = InMemoryLedger(vehicles: [vehicle])
+        let shot = OneShot(armed: true)
+        let service = serviceWithOneShot(shot, ledger: ledger, clock: clock)
+
+        await #expect(throws: AuctionServiceError.serverUnavailable) { try await service.buyNow(vehicleID: vehicle.id) }
+        #expect(await ledger.ledger.actions.isEmpty)
+        _ = try await service.buyNow(vehicleID: vehicle.id)
+        #expect(await ledger.ledger.actions.count == 1)
+    }
+
+    @Test func aForcedFailureAddsNoRandomDraws() async throws {
+        // The same seed gives the same delays whether or not a failure was forced.
+        func delays(forcing: Bool) async -> [TimeInterval] {
+            let vehicle = Fixture.vehicle()
+            let clock = ManualClock(now: Fixture.live)
+            let service = serviceWithOneShot(OneShot(armed: forcing), ledger: InMemoryLedger(vehicles: [vehicle]), clock: clock)
+            _ = try? await service.placeBid(vehicleID: vehicle.id, amount: 10_000)
+            _ = try? await service.placeBid(vehicleID: vehicle.id, amount: 10_100)
+            return clock.sleeps
+        }
+        #expect(await delays(forcing: true) == delays(forcing: false))
     }
 
     // MARK: The ledger
