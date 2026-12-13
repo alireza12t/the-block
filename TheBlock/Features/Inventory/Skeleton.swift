@@ -46,22 +46,13 @@ struct InventorySkeleton: View {
     @State private var start = Date()
 
     var body: some View {
-        VStack(spacing: 0) {
-            if isSlow {
-                Label("Still loading. The network is slow right now.", systemImage: "tortoise")
-                    .font(.subheadline)
-                    .foregroundStyle(BlockColor.ink2)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .transition(.opacity)
-                    .accessibilityIdentifier("inventory.slowNetwork")
-            }
+        // One clock for all six rows, and it stops when the sweep does.
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isSweeping)) { context in
+            let elapsed = context.date.timeIntervalSince(start)
             List {
                 ForEach(0..<6, id: \.self) { row in
                     SkeletonRow(layout: layout, photoSize: photoSize)
-                        .modifier(Headlight(row: row, start: start, isActive: isShown && !sweepDone && !reduceMotion))
-                        .opacity(isShown ? 1 : 0)
+                        .modifier(Headlight(phase: isSweeping ? SkeletonTiming.sweepPhase(elapsed: elapsed, row: row) : nil))
                         .listRowInsets(layout.rowInsets)
                         .listRowBackground(BlockColor.surface)
                         .listRowSeparatorTint(BlockColor.hairline)
@@ -70,8 +61,26 @@ struct InventorySkeleton: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .scrollDisabled(true)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Loading auctions")
+        }
+        // The whole list, row backgrounds and separators included, stays hidden for the quiet period.
+        .opacity(isShown ? 1 : 0)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading auctions")
+        // Floats over the rows, so nothing moves when it shows.
+        .overlay(alignment: .bottom) {
+            if isSlow {
+                Label("Still loading. The network is slow right now.", systemImage: "tortoise")
+                    .font(.subheadline)
+                    .foregroundStyle(BlockColor.ink)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(BlockColor.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BlockColor.hairline) }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 24)
+                    .transition(.opacity)
+                    .accessibilityIdentifier("inventory.slowNetwork")
+            }
         }
         .background(BlockColor.background)
         .animation(Motion.standard, value: isShown)
@@ -90,39 +99,33 @@ struct InventorySkeleton: View {
             sweepDone = true
         }
     }
+
+    private var isSweeping: Bool { isShown && !sweepDone && !reduceMotion }
 }
 
-/// A light band that crosses the row's blocks. Only the blocks light up, never the gaps.
+/// A light band that crosses the row's blocks at `phase` (0 to 1), or nothing when nil. Only the
+/// blocks light up, never the gaps.
 private struct Headlight: ViewModifier {
-    let row: Int
-    let start: Date
-    let isActive: Bool
+    let phase: Double?
 
     func body(content: Content) -> some View {
-        if isActive {
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: false)) { context in
-                let elapsed = context.date.timeIntervalSince(start)
-                content.overlay {
-                    if let phase = SkeletonTiming.sweepPhase(elapsed: elapsed, row: row) {
-                        GeometryReader { proxy in
-                            let band = proxy.size.width * 0.45
-                            LinearGradient(
-                                colors: [.white.opacity(0), .white.opacity(0.55), .white.opacity(0)],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                            .frame(width: band)
-                            .rotationEffect(.degrees(14))
-                            .offset(x: -band + (proxy.size.width + band) * phase)
-                        }
-                        .mask(content)
-                        .blendMode(.plusLighter)
-                        .allowsHitTesting(false)
-                    }
+        content.overlay {
+            if let phase {
+                GeometryReader { proxy in
+                    let band = proxy.size.width * 0.45
+                    LinearGradient(
+                        colors: [.white.opacity(0), .white.opacity(0.55), .white.opacity(0)],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .frame(width: band)
+                    .rotationEffect(.degrees(14))
+                    .offset(x: -band + (proxy.size.width + band) * phase)
                 }
+                .mask(content)
+                .blendMode(.plusLighter)
+                .allowsHitTesting(false)
             }
-        } else {
-            content
         }
     }
 }
@@ -136,7 +139,8 @@ struct SkeletonRow: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @ScaledMetric(relativeTo: .caption) private var badge: CGFloat = 18
     @ScaledMetric(relativeTo: .headline) private var headline: CGFloat = 17
-    @ScaledMetric(relativeTo: .body) private var body17: CGFloat = 15
+    /// Body text lines are drawn a little shorter than the 17 pt font, like the cap height of the real text.
+    @ScaledMetric(relativeTo: .body) private var bodyLine: CGFloat = 15
     @ScaledMetric(relativeTo: .subheadline) private var subheadline: CGFloat = 13
     @ScaledMetric(relativeTo: .title2) private var price: CGFloat = 22
 
@@ -161,8 +165,8 @@ struct SkeletonRow: View {
                 bar(width: 56, height: subheadline)
             }
             bar(fraction: 0.7, height: headline)
-            bar(fraction: 0.55, height: body17)
-            bar(fraction: 0.6, height: body17)
+            bar(fraction: 0.55, height: bodyLine)
+            bar(fraction: 0.6, height: bodyLine)
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 4) {
                     bar(width: 80, height: subheadline)
@@ -171,7 +175,7 @@ struct SkeletonRow: View {
                 Spacer(minLength: 8)
                 bar(width: 60, height: subheadline)
             }
-            bar(fraction: 0.4, height: body17)
+            bar(fraction: 0.4, height: bodyLine)
         }
     }
 
@@ -195,8 +199,8 @@ struct SkeletonRow: View {
         VStack(alignment: .leading, spacing: 8) {
             bar(width: 160, height: badge)
             bar(fraction: 0.9, height: headline)
-            bar(fraction: 0.6, height: body17)
-            bar(fraction: 0.5, height: body17)
+            bar(fraction: 0.6, height: bodyLine)
+            bar(fraction: 0.5, height: bodyLine)
             bar(fraction: 0.7, height: price)
         }
     }
@@ -229,21 +233,27 @@ struct SkeletonRow: View {
     }
 }
 
-/// Fades a freshly loaded row in, a beat after the one above it. Only the first few rows, only once.
+/// Fades a freshly loaded row in, a beat after the one above it. Only the first few rows, and only
+/// rows that appear within a moment of the first load landing (`AuctionStore.firstLoadedAt`, set in the
+/// same update as the rows), so it doesn't depend on which of `onAppear` and `onChange` runs first.
 /// It never adds or removes a view, so the row keeps its state when the fade is over.
 struct LoadedRowFade: ViewModifier {
     let row: Int
-    let isActive: Bool
+    let loadedAt: Date?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isDone = false
 
+    /// A row appearing later than this after the load (a scroll) is just there.
+    static let window: TimeInterval = 1
+
     func body(content: Content) -> some View {
         let delay = SkeletonTiming.fadeDelay(row: row)
+        let isFresh = loadedAt.map { Date().timeIntervalSince($0) < Self.window } ?? false
         content
-            .opacity(isActive && !isDone && delay != nil ? 0 : 1)
+            .opacity(isFresh && !isDone && delay != nil ? 0 : 1)
             .onAppear {
-                guard isActive, let delay else { return }
+                guard isFresh, let delay else { return }
                 withAnimation(reduceMotion ? Motion.quick : Motion.standard.delay(delay)) { isDone = true }
             }
     }

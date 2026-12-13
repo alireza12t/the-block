@@ -1,33 +1,23 @@
 import AuctionKit
 import SwiftUI
 
-/// When a failed first load tries again by itself: 2, 4, 8 and 16 seconds after each failure, then
-/// it waits for the buyer. Pure, so tests can check the steps.
-enum RetryBackoff {
-    static let automaticTries = 4
-
-    /// Seconds to wait after the `failures`th failure in a row, or nil once it has tried enough.
-    static func delay(afterFailures failures: Int) -> Int? {
-        guard failures >= 1, failures <= automaticTries else { return nil }
-        return 1 << failures
-    }
-}
-
 /// Full-screen message when the first load failed. It shows the wait before the next try instead of
-/// a spinner: a small ring and "Retrying in 4 s", with Retry now always there. With Reduce Motion
-/// the ring goes and the text count stays.
+/// a spinner: a small ring and "Retrying in 4 s", with Retry now always there. The store owns the
+/// wait and the try (see `AuctionStore.autoRetry`); this view only counts down, so it going away never
+/// cancels a request. With Reduce Motion the ring goes and the text count stays.
 struct LoadFailedView: View {
     let error: AuctionServiceError
-    /// Failed first loads in a row, this one included.
-    var failures = 1
-    var retriesByItself = true
+    /// The store's scheduled wait in seconds, or nil when no automatic try is coming.
+    let retryDelay: Int?
+    /// Failed first loads in a row, so each new wait restarts the count.
+    let failures: Int
+    /// True when the store tries by itself at all, so "it stopped trying" is only said when it did.
+    let retriesByItself: Bool
     let retry: () async -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isRetrying = false
     @State private var secondsLeft: Int?
-
-    private var wait: Int? { retriesByItself ? RetryBackoff.delay(afterFailures: failures) : nil }
 
     var body: some View {
         ContentUnavailableView {
@@ -35,21 +25,21 @@ struct LoadFailedView: View {
         } description: {
             VStack(spacing: 12) {
                 Text(message)
-                if let secondsLeft, let wait, !isRetrying {
+                if let retryDelay, let secondsLeft, !isRetrying {
                     HStack(spacing: 8) {
                         if !reduceMotion {
-                            RetryRing(fraction: Double(secondsLeft) / Double(wait))
+                            RetryRing(fraction: Double(secondsLeft) / Double(retryDelay))
                                 .frame(width: 18, height: 18)
                         }
-                        Text("Retrying in \(secondsLeft) s")
+                        Text(secondsLeft > 0 ? "Retrying in \(secondsLeft) s" : "Retrying…")
                             .monospacedDigit()
-                            .accessibilityLabel("Retrying in \(secondsLeft) seconds")
+                            .accessibilityLabel(secondsLeft > 0 ? "Retrying in \(secondsLeft) seconds" : "Retrying")
                     }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(BlockColor.ink)
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("inventory.retryCountdown")
-                } else if wait == nil, retriesByItself, !isRetrying {
+                } else if retryDelay == nil, retriesByItself, failures > RetryBackoff.automaticTries, !isRetrying {
                     Text("It stopped trying by itself.")
                         .font(.subheadline)
                 }
@@ -70,15 +60,15 @@ struct LoadFailedView: View {
         .task(id: failures) { await countDown() }
     }
 
+    /// Display only: the store does the real wait on its own clock.
     private func countDown() async {
-        guard let wait else { secondsLeft = nil; return }
-        for left in stride(from: wait, to: 0, by: -1) {
+        guard let retryDelay else { secondsLeft = nil; return }
+        for left in stride(from: retryDelay, through: 0, by: -1) {
             secondsLeft = left
+            guard left > 0 else { return }
             try? await Task.sleep(for: .seconds(1))
             if Task.isCancelled { return }
         }
-        secondsLeft = nil
-        await retryNow()
     }
 
     private func retryNow() async {
@@ -106,7 +96,7 @@ private struct RetryRing: View {
                 .trim(from: 0, to: fraction)
                 .stroke(BlockColor.accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .animation(.linear(duration: 1), value: fraction)
+                .animation(Motion.clockStep, value: fraction)
         }
         .accessibilityHidden(true)
     }

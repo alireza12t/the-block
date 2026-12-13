@@ -20,10 +20,6 @@ struct InventoryView: View {
     @State private var prefetcher = Prefetcher()
     @State private var refreshFailed = false
     @State private var resultsCache = InventoryResultsCache()
-    /// True for a moment after the first load lands, so the top rows fade in one after another.
-    @State private var justLoaded = false
-    /// Failed first loads in a row, for the wait before the next automatic try.
-    @State private var failedLoads = 0
     /// The row order on screen, held while the buyer reads (see `HeldOrder`).
     @State private var heldOrder = HeldOrderBox()
     /// Live changes apply at once only while the list sits still at the top.
@@ -49,20 +45,6 @@ struct InventoryView: View {
                 if online { photoReloadToken += 1 }
             }
             .sheet(isPresented: $showFilters) { filterSheet }
-            .onChange(of: store.loadState) { old, new in
-                switch new {
-                case .failed: failedLoads += 1
-                case .loaded:
-                    failedLoads = 0
-                    if old == .loading { justLoaded = true }
-                case .loading: break
-                }
-            }
-            .task(id: justLoaded) {
-                guard justLoaded else { return }
-                try? await Task.sleep(for: .seconds(1))
-                justLoaded = false
-            }
             .background { findShortcut }
     }
 
@@ -77,7 +59,12 @@ struct InventoryView: View {
         case .loading:
             loadingList
         case .failed(let error):
-            LoadFailedView(error: error, failures: max(failedLoads, 1), retriesByItself: !LaunchConfiguration.current.noAutoRetry) {
+            LoadFailedView(
+                error: error,
+                retryDelay: store.autoRetryDelay,
+                failures: store.failedLoads,
+                retriesByItself: !LaunchConfiguration.current.noAutoRetry
+            ) {
                 await store.retry()
             }
         case .loaded:
@@ -150,6 +137,9 @@ struct InventoryView: View {
                 isAtTop = top
             }
             .onScrollPhaseChange { _, phase in isScrolling = phase != .idle }
+            .onChange(of: isAtTop && !isScrolling) { _, settledAtTop in
+                if settledAtTop { showUpdates() }
+            }
             .overlay(alignment: .top) {
                 if heldOrder.order.pending > 0 {
                     UpdatesPill(count: heldOrder.order.pending, show: showUpdates)
@@ -178,7 +168,7 @@ struct InventoryView: View {
                 mode: mode, vehicle: vehicle, layout: layout, photoSize: photoSize, reloadToken: photoReloadToken,
                 isHighlighted: highlighted.contains(vehicle.id)
             )
-            .modifier(LoadedRowFade(row: shown.indexByID[vehicle.id] ?? .max, isActive: justLoaded))
+            .modifier(LoadedRowFade(row: shown.indexByID[vehicle.id] ?? .max, loadedAt: store.firstLoadedAt))
             .onAppear { prefetch(after: vehicle, in: shown, size: photoSize) }
         }
     }
@@ -199,7 +189,10 @@ struct InventoryView: View {
 
     private func shownRows(_ results: InventoryResults) -> ShownRows {
         let latest = results.shown.map(\.id)
-        let ids = heldOrder.order.resolve(latest: latest, token: query, canApply: isAtTop && !isScrolling)
+        // Waiting updates are never taken here silently: coming back to the top takes them through
+        // `showUpdates()`, with the tint and the announcement.
+        let canApply = isAtTop && !isScrolling && heldOrder.order.pending == 0
+        let ids = heldOrder.order.resolve(latest: latest, token: query, canApply: canApply)
         if ids == latest { return ShownRows(vehicles: results.shown, indexByID: results.indexByID) }
         let vehicles = ids.compactMap { store.vehicle(withID: $0) }
         return ShownRows(vehicles: vehicles, indexByID: Dictionary(vehicles.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first }))

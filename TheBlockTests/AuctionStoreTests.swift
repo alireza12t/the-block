@@ -51,6 +51,60 @@ struct AuctionStoreTests {
         #expect(store.vehicles.count == 200)
     }
 
+    @Test func aFailedFirstLoadTriesAgainByItself() async throws {
+        let world = StoreWorld()
+        let all = try VehicleLoader.loadBundled()
+        let service = FlakyInventoryService(vehicles: all, failingFirst: 1)
+        let store = world.makeStore(serviceFactory: { _ in service }, retriesFailedLoads: true)
+        await store.load()
+        #expect(store.loadState == .failed(.serverUnavailable))
+        #expect(store.failedLoads == 1)
+        #expect(store.autoRetryDelay == 2)
+        // The store waits on its own clock and tries again. No view is involved.
+        await store.autoRetry?.value
+        #expect(world.clock.sleeps.contains(2))
+        #expect(store.loadState == .loaded)
+        #expect(store.vehicles.count == 200)
+        #expect(store.failedLoads == 0)
+        #expect(store.autoRetryDelay == nil)
+        #expect(await service.loads == 2)
+    }
+
+    @Test func automaticTriesBackOffThenStop() async throws {
+        let world = StoreWorld()
+        let all = try VehicleLoader.loadBundled()
+        let service = FlakyInventoryService(vehicles: all, failingFirst: 10)
+        let store = world.makeStore(serviceFactory: { _ in service }, retriesFailedLoads: true)
+        await store.load()
+        var delays: [Int] = []
+        while let delay = store.autoRetryDelay {
+            delays.append(delay)
+            await store.autoRetry?.value
+        }
+        #expect(delays == [2, 4, 8, 16])
+        #expect(store.failedLoads == 5)
+        #expect(await service.loads == 5)
+        // It waits for the buyer now. Retry still works.
+        #expect(store.loadState == .failed(.serverUnavailable))
+    }
+
+    @Test func cancellingTheCallerDoesNotFailTheLoad() async throws {
+        let world = StoreWorld()
+        let all = try VehicleLoader.loadBundled()
+        let service = GatedInventoryService(vehicles: all)
+        await service.gate.close()
+        let store = world.makeStore(serviceFactory: { _ in service })
+        // A view's `.task` that starts the load and then goes away.
+        let caller = Task { await store.load() }
+        while await service.gate.waiting == 0 { await Task.yield() }
+        caller.cancel()
+        await service.gate.open()
+        await caller.value
+        #expect(store.loadState == .loaded)
+        #expect(store.vehicles.count == 200)
+        #expect(store.failedLoads == 0)
+    }
+
     @Test func offlineFirstLoadStillShowsTheBundledLots() async {
         let world = StoreWorld(online: false)
         let store = world.makeStore()

@@ -20,6 +20,7 @@ enum BrowsingView: String, CaseIterable, Sendable {
 ///     -resetSettings               forget the saved network profile and other bidders default
 ///     -sendingHoldMs 3000          how long "Placing bid…" stays up (default 600)
 ///     -noAutoRetry                 a failed first load waits for the Retry button instead of trying again by itself
+///     -failFirstLoads 1            the first N loads fail as if the server didn't answer
 struct LaunchConfiguration: Equatable, Sendable {
     var networkProfile: NetworkProfile?
     var rivalEnabled: Bool?
@@ -30,6 +31,7 @@ struct LaunchConfiguration: Equatable, Sendable {
     var resetSettings = false
     var sendingHoldMs: Int?
     var noAutoRetry = false
+    var failFirstLoads = 0
 
     init() {}
 
@@ -53,6 +55,7 @@ struct LaunchConfiguration: Equatable, Sendable {
         resetSettings = arguments.contains("-resetSettings")
         sendingHoldMs = value(after: "-sendingHoldMs").flatMap(Int.init)
         noAutoRetry = arguments.contains("-noAutoRetry")
+        failFirstLoads = value(after: "-failFirstLoads").flatMap(Int.init) ?? 0
         #endif
     }
 
