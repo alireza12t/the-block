@@ -34,7 +34,8 @@ struct ServiceWorld {
         seed: UInt64 = 1,
         now: Date = Fixture.live,
         rival: any RivalBidding = NoRival(),
-        startingLedger: BuyerLedger? = nil
+        startingLedger: BuyerLedger? = nil,
+        sparesFirstLoad: Bool = false
     ) {
         let vehicle = Fixture.vehicle()
         let clock = ManualClock(now: now)
@@ -48,7 +49,8 @@ struct ServiceWorld {
             clock: clock,
             profile: { profile },
             isOnline: { online },
-            random: SeededRandomNumberGenerator(seed: seed)
+            random: SeededRandomNumberGenerator(seed: seed),
+            sparesFirstLoad: sparesFirstLoad
         )
     }
 }

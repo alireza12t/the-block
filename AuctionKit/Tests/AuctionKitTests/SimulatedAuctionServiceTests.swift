@@ -342,4 +342,24 @@ private actor CallCounter {
         calls += 1
         return calls
     }
+
+    // MARK: First load
+
+    /// QA Q3-01: the demo's first screen is the list, whatever the profile. Only the first load is spared.
+    @Test func aSparedFirstLoadNeverFailsAtRandom() async throws {
+        var laterFailures = 0
+        for seed in UInt64(0)..<300 {
+            let world = ServiceWorld(profile: .unreliable, seed: seed, sparesFirstLoad: true)
+            _ = try await world.service.loadInventory()
+            for _ in 0..<3 {
+                do { _ = try await world.service.loadInventory() } catch { laterFailures += 1 }
+            }
+        }
+        #expect(laterFailures > 150, "later loads still fail about one in three (got \(laterFailures) of 900)")
+    }
+
+    @Test func aSparedFirstLoadStillFailsOffline() async {
+        let world = ServiceWorld(profile: .unreliable, online: false, sparesFirstLoad: true)
+        await #expect(throws: AuctionServiceError.offline) { try await world.service.loadInventory() }
+    }
 }

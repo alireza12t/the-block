@@ -11,8 +11,8 @@ struct LoadFailedView: View {
     let retryDelay: Int?
     /// Failed first loads in a row, so each new wait restarts the count.
     let failures: Int
-    /// True when the store tries by itself at all, so "it stopped trying" is only said when it did.
-    let retriesByItself: Bool
+    /// True when the store's automatic tries are used up, so "it stopped trying" is only said when it did.
+    let stoppedTrying: Bool
     let retry: () async -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -39,7 +39,7 @@ struct LoadFailedView: View {
                     .foregroundStyle(BlockColor.ink)
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("inventory.retryCountdown")
-                } else if retryDelay == nil, retriesByItself, failures > RetryBackoff.automaticTries, !isRetrying {
+                } else if retryDelay == nil, stoppedTrying, !isRetrying {
                     Text("It stopped trying by itself.")
                         .font(.subheadline)
                 }

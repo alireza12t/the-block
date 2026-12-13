@@ -88,6 +88,69 @@ struct AuctionStoreTests {
         #expect(store.loadState == .failed(.serverUnavailable))
     }
 
+    /// QA QM-02: tapping Retry now doesn't use up the automatic tries. The tap takes the place of
+    /// the try it cancelled, so the next wait is the same, not longer.
+    @Test func retryTapsDoNotUseUpTheAutomaticTries() async throws {
+        let world = StoreWorld()
+        let all = try VehicleLoader.loadBundled()
+        let service = FlakyInventoryService(vehicles: all, failingFirst: 10)
+        let store = world.makeStore(serviceFactory: { _ in service }, retriesFailedLoads: true)
+        await store.load()
+        #expect(store.autoRetryDelay == 2)
+        for _ in 0..<3 {
+            await store.retry()
+            #expect(store.autoRetryDelay == 2)
+            #expect(store.automaticTriesUsed == 1)
+        }
+        #expect(store.failedLoads == 4)
+        var delays: [Int] = []
+        while let delay = store.autoRetryDelay {
+            delays.append(delay)
+            await store.autoRetry?.value
+        }
+        #expect(delays == [2, 4, 8, 16])
+        #expect(store.stoppedRetryingByItself)
+        #expect(await service.loads == 8)
+    }
+
+    /// QA Q3-01: the first load never takes the simulated network's random failure, so the demo
+    /// opens on the list even with Unreliable. (Without the fix 20 tries would fail about 20 times in 3.)
+    @Test func theFirstLoadIsSparedTheRandomFailure() async {
+        for _ in 0..<20 {
+            let world = StoreWorld()
+            let store = world.makeStore(profile: .unreliable)
+            await store.load()
+            #expect(store.loadState == .loaded)
+        }
+    }
+
+    /// QA Q3-01: a plain reset puts the network profile back to the default and forgets the saved one.
+    /// Switching Other bidders restarts too, but leaves the profile alone.
+    @Test func resetPutsTheNetworkProfileBack() async throws {
+        let suite = "TheBlockTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let saved = SavedSettings(defaults: defaults)
+        let world = StoreWorld()
+        let store = AuctionStore(
+            clock: world.clock,
+            ledgerStore: world.ledgerStore,
+            network: world.network,
+            networkProfile: .instant,
+            rivalEnabled: false,
+            savedSettings: saved,
+            defaultNetworkProfile: .instant
+        )
+        await store.load()
+        store.networkProfile = .unreliable
+        #expect(saved.networkProfile == .unreliable)
+        await store.resetDemo(rivalEnabled: true)
+        #expect(store.networkProfile == .unreliable)
+        await store.resetDemo()
+        #expect(store.networkProfile == .instant)
+        #expect(saved.networkProfile == nil)
+    }
+
     @Test func cancellingTheCallerDoesNotFailTheLoad() async throws {
         let world = StoreWorld()
         let all = try VehicleLoader.loadBundled()

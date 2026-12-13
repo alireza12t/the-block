@@ -381,6 +381,7 @@ Counts: 1 must, 5 should, 6 nice. 12 in total.
 - Actual: "Upcoming" and "105" wrap to two lines and the second line ("105") is cut in half by the bottom edge of the header. The menu still works. "Live 30" fits on one line, so the problem only shows for Upcoming and Ended.
 - Severity: should.
 - Screenshot: `shots/q2-a11y/se-ax5-upcoming-label-clipped.png`
+- Fixed in PR 23: at the accessibility sizes the status menu has its own label, which wraps and grows the header, so "Upcoming 105" shows in full. Checked on SE 18.6 at AX5. Before and after: `shots/fix-should/q2-03-before-se-ax5-upcoming.png`, `shots/fix-should/q2-03-after-se-ax5-upcoming.png`
 
 **Q2-04 (should). At AX3 the Condition line is cut off in list rows**
 - Device and setting: i17, AX3. Inventory in Comfortable and My bids.
@@ -388,6 +389,7 @@ Counts: 1 must, 5 should, 6 nice. 12 in total.
 - Actual: "Condition: Average (3.0 of 5)" shows as "Condition: Average (..." and in My bids "Condition: Below average (2.6 of 5)" as "Condition: Below av...". The grade number is the part that is lost. At AX5 the same line wraps in full, so the one-line limit is only in force at the sizes below AX5.
 - Severity: should. The car name and price are intact, but the grade is real information.
 - Screenshots: `shots/q2-a11y/i17-ax3-condition-truncated.png`, `shots/q2-a11y/i17-ax3-mybids-condition-truncated.png`
+- Fixed in PR 23: the stacked row's detail lines are sized to their full height, so the Condition line wraps with its grade. Checked on i17 26.2 at AX3. Before and after: `shots/fix-should/q2-04-before-i17-ax3-condition.png`, `shots/fix-should/q2-04-after-i17-ax3-condition.png`
 
 **Q2-05 (should). Secondary text is about 3.3 to 1 on white**
 - Device and setting: SE and iPad in every run, i17 in one of its two default runs (the audit's reports are not steady from run to run), default size, light. Settings sheet (the grey lines under Realistic, Fast, Unreliable and Instant) and the iPad's empty detail pane ("Pick a lot from the list to see its photos, condition and bid."). Measured 3.35 on Settings and 3.23 on the iPad pane. The audit reports them as contrast failures, and the pixels agree.
@@ -395,12 +397,14 @@ Counts: 1 must, 5 should, 6 nice. 12 in total.
 - Expected: 4.5 to 1 for small text.
 - Severity: should. These are explanations of options, so they are meant to be read.
 - Screenshot: `shots/q2-a11y/pad-settings-secondary-text.png`
+- Fixed in PR 23: the network summaries in Settings and the iPad's empty detail pane use Ink2 (7.6 to 1 on white, 7.7 to 1 on the dark card). `ColorTokenTests` checks Ink2 on Surface and Background in light and dark. After: `shots/fix-should/q2-05-q3-01-after-i17-settings.png`
 
 **Q2-06 (should). In dark mode the "Show results" button has white text on light blue, about 2.6 to 1**
 - Device and setting: i17 dark, SE and iPad (combined run with dark on). Filters sheet.
 - Actual: the filled button is light blue (RGB 90, 162, 255) with white text. The other filled buttons in dark mode (Continue, Retry, Browse inventory, Bid, Place bid, Buy now) use dark text on the same blue. The audit did not report it. I measured it from the screenshot. It stays the same with Increase Contrast on.
 - Severity: should. It is the main button of the sheet, but the label is large and bold.
 - Screenshot: `shots/q2-a11y/i17-dark-filters-show-results.png`
+- Fixed in PR 23: "Show results" uses OnAccent like the other filled buttons, so it is black on the light blue in dark mode (8.0 to 1). `ColorTokenTests` checks OnAccent on Accent in light and dark. Before and after: `shots/fix-should/q2-06-before-i17-dark-filters.png`, `shots/fix-should/q2-06-after-i17-dark-filters.png`
 
 **Q2-07 (nice). At AX5 the success banner is a third to half of the screen**
 - Device and setting: i17 (about a third), SE (more than half), AX5. "Bid placed. You're winning at $7,500." and the Buy now one.
@@ -555,6 +559,7 @@ Counts: 0 must, 1 should, 6 nice. 7 in total.
 - Actual: Realistic fails the first load on about one launch in ten (1 of 6 observed), and Unreliable on one in three (3 of 10 observed). The error screen has a Retry button and says nothing about the setting, and the Retry usually works. The Unreliable choice is saved, so it comes back on every launch (observed: Unreliable still ticked after a relaunch). "Reset demo auctions" does not put it back (code-read: `resetDemo` never touches the saved profile). Someone who tried Unreliable once keeps seeing random failures, with no hint why.
 - Severity: should. It is the simulated network doing its job, but a reviewer's first launch has about a 10% chance of showing an error.
 - Screenshots: `shots/q3-network/i17-load-failed-on-launch.png`, `shots/q3-network/i17-unreliable-remembered.png`.
+- Fixed in PR 23: the first inventory load of a launch never takes the simulated network's random failure (it still waits, and still fails when offline), so the demo opens on the list with any profile. Later loads, refreshes and bids fail as before, and `-failFirstLoads` still forces the error screen. "Reset demo auctions" now also puts the network back to the default (the launch argument's profile, or Realistic) and forgets the saved choice; switching Other bidders leaves it. Tests: `aSparedFirstLoadNeverFailsAtRandom`, `theFirstLoadIsSparedTheRandomFailure`, `resetPutsTheNetworkProfileBack`. After: `shots/fix-should/q2-05-q3-01-after-i17-settings.png` (the reset footer)
 
 **Q3-02 (nice). A refresh that fails after the connection comes back says nothing (code-read)**
 - Device: all. Not run, read from the code.
@@ -668,6 +673,7 @@ Counts: 0 must, 1 should, 5 nice.
 - Actual: at scroll top the floating card sits on the ENDING SOON badge and the countdown.
 - Severity: should. The user is offline and cannot bid, but the clock is the one thing they still want.
 - Screenshots: `shots/qmotion/se-default-14-offline-detail.png`.
+- Fixed in PR 23: when the bid bar already says bidding is paused, the offline banner moves from above the photo to under the auction card, so on SE the badge and countdown sit clear of the bar at scroll top. Lots with no offline note in the bar keep the banner at the top. Before and after: `shots/fix-should/qm-01-before-se-offline-detail.png`, `shots/fix-should/qm-01-after-se-offline-detail.png`
 
 **QM-02 (nice). Manual Retry taps use up the automatic tries, and the user can see it**
 - Device: SE 18.6 (store logic, same on all).
@@ -676,6 +682,7 @@ Counts: 0 must, 1 should, 5 nice.
 - Actual: each failed manual try counts. The wait after the second tap is 16 s, and after the third the screen says "It stopped trying by itself." after about 8 s.
 - Severity: nice. A user who taps gets less help, not more.
 - Notes: `shots/qmotion/se-testManualRetryCountsTowardAutoRetries-notes.log`.
+- Fixed in PR 23: a tap on Retry now takes the place of the automatic try it cancelled, so the wait after a failed tap stays the same and the four automatic tries are only used by waiting. "It stopped trying by itself" shows only once those four are used. Test: `retryTapsDoNotUseUpTheAutomaticTries`.
 
 **QM-03 (nice). The skeleton leaves out the search field, the segments and the Filters row**
 - Device: i17, SE (iPad shows its own placeholder).

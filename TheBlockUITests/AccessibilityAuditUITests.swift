@@ -768,10 +768,13 @@ final class AccessibilityAuditUITests: XCTestCase {
         if segment.waitForExistence(timeout: 3), segment.isHittable {
             segment.tap()
         } else {
-            let current = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Live,' OR label BEGINSWITH 'Upcoming,' OR label BEGINSWITH 'Ended,' OR label CONTAINS 'Auction status'")).firstMatch
+            let menu = app.buttons["inventory.statusMenu"]
+            let current = menu.exists ? menu : app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Live,' OR label BEGINSWITH 'Upcoming,' OR label BEGINSWITH 'Ended,' OR label CONTAINS 'Auction status'")).firstMatch
             XCTAssertTrue(current.waitForExistence(timeout: 3), "The status segments or their menu should show")
-            current.tap()
-            let item = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(phase),")).firstMatch
+            // On the words: a plain tap on the menu's middle does not always open it under XCUITest.
+            current.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
+            // Menu items read as their text, "Upcoming 105".
+            let item = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", phase)).firstMatch
             XCTAssertTrue(item.waitForExistence(timeout: 3), "The menu should list \(phase)")
             item.tap()
         }

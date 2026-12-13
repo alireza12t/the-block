@@ -54,6 +54,13 @@ final class AuctionStore {
     /// Seconds until the next automatic try after a failed first load, as scheduled, or nil when
     /// none is coming (it gave up, it is off, or nothing failed). The screen counts it down.
     private(set) var autoRetryDelay: Int?
+    /// Automatic tries used since the last load that worked (see `RetryBackoff`). A tap on Retry now
+    /// doesn't use one up: it takes the place of the try it cancelled, which never ran.
+    private(set) var automaticTriesUsed = 0
+    /// True when the automatic tries are used up and the store waits for the buyer.
+    var stoppedRetryingByItself: Bool {
+        retriesFailedLoads && autoRetryDelay == nil && automaticTriesUsed >= RetryBackoff.automaticTries
+    }
     /// When the first load landed, in real time. Rows that appear within a moment of it fade in.
     private(set) var firstLoadedAt: Date?
     private(set) var isRefreshing = false
@@ -118,6 +125,8 @@ final class AuctionStore {
     @ObservationIgnored private var deviceIsOnline: Bool
     /// Where the network profile and the rival setting are remembered. Nil: nothing is saved (tests, previews).
     @ObservationIgnored private let savedSettings: SavedSettings?
+    /// The profile "Reset demo auctions" goes back to: the launch argument's, or Realistic. Nil: reset leaves it alone.
+    @ObservationIgnored private let defaultNetworkProfile: NetworkProfile?
     @ObservationIgnored private var schedule = AuctionSchedule(vehicles: [])
     @ObservationIgnored private var vehiclesByID: [String: Vehicle] = [:]
     /// One small observable box per lot. A view that reads a lot through `state(for:)` is redrawn only
@@ -159,6 +168,7 @@ final class AuctionStore {
         rivalEnabled: Bool = true,
         resetLedger: Bool = false,
         savedSettings: SavedSettings? = nil,
+        defaultNetworkProfile: NetworkProfile? = nil,
         inventory: @escaping @Sendable () async throws -> [Vehicle] = { try VehicleLoader.loadBundled() },
         ledgerWriter: (@Sendable (BuyerLedger) throws -> Void)? = nil,
         retriesFailedLoads: Bool = false,
@@ -168,6 +178,7 @@ final class AuctionStore {
         self.retriesFailedLoads = retriesFailedLoads
         self.network = network
         self.savedSettings = savedSettings
+        self.defaultNetworkProfile = defaultNetworkProfile
         self.inventory = inventory
         self.networkProfile = networkProfile
         isOnline = network.isOnline
@@ -215,7 +226,8 @@ final class AuctionStore {
             clock: clock,
             profile: dependencies.profile,
             isOnline: dependencies.isOnline,
-            takeForcedFailure: dependencies.takeForcedFailure
+            takeForcedFailure: dependencies.takeForcedFailure,
+            sparesFirstLoad: true
         )
         #else
         service = serviceFactory?(dependencies) ?? SimulatedAuctionService(
@@ -223,7 +235,8 @@ final class AuctionStore {
             ledger: backend,
             clock: clock,
             profile: dependencies.profile,
-            isOnline: dependencies.isOnline
+            isOnline: dependencies.isOnline,
+            sparesFirstLoad: true
         )
         #endif
 
@@ -336,9 +349,11 @@ final class AuctionStore {
         }
     }
 
-    /// Try again now after a failed first load. Cancels the automatic try that was waiting.
+    /// Try again now after a failed first load. Cancels the automatic try that was waiting, and gives
+    /// that try back, so tapping never leaves the buyer with fewer automatic tries (QA QM-02).
     func retry() async {
         guard loadState != .loading else { return }
+        if autoRetryDelay != nil, automaticTriesUsed > 0 { automaticTriesUsed -= 1 }
         await load()
     }
 
@@ -350,13 +365,15 @@ final class AuctionStore {
     private func loaded() {
         loadState = .loaded
         failedLoads = 0
+        automaticTriesUsed = 0
         if firstLoadedAt == nil { firstLoadedAt = Date() }
     }
 
     private func failed(_ error: AuctionServiceError) {
         loadState = .failed(error)
         failedLoads += 1
-        guard retriesFailedLoads, let delay = RetryBackoff.delay(afterFailures: failedLoads) else { return }
+        guard retriesFailedLoads, let delay = RetryBackoff.delay(afterFailures: automaticTriesUsed + 1) else { return }
+        automaticTriesUsed += 1
         autoRetryDelay = delay
         autoRetry = Task { [weak self, clock] in
             do { try await clock.sleep(for: TimeInterval(delay)) } catch { return }
@@ -468,7 +485,14 @@ final class AuctionStore {
             notice = Self.restartFailedMessage
             return false
         }
-        if let rivalEnabled { savedSettings?.rivalEnabled = rivalEnabled }
+        if let rivalEnabled {
+            savedSettings?.rivalEnabled = rivalEnabled
+        } else if let defaultNetworkProfile {
+            // A plain reset also puts the simulated network back (QA Q3-01), so an Unreliable choice
+            // made once doesn't stay for good. Switching Other bidders restarts too, but leaves it.
+            networkProfile = defaultNetworkProfile
+            savedSettings?.networkProfile = nil
+        }
         now = clock.now
         notice = nil
         events = []
@@ -634,6 +658,7 @@ extension AuctionStore {
             rivalEnabled: configuration.rivalEnabled ?? saved.rivalEnabled ?? true,
             resetLedger: configuration.resetLedger,
             savedSettings: saved,
+            defaultNetworkProfile: configuration.networkProfile ?? .realistic,
             retriesFailedLoads: !configuration.noAutoRetry
         )
         #if DEBUG
