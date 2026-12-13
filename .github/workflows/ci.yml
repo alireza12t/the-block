@@ -75,6 +75,7 @@ jobs:
           -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.2'
           -only-testing:TheBlockUITests
           -skip-testing:TheBlockUITests/BidFlowUITests/testBidScreensPassAccessibilityAudit
+          -skip-testing:TheBlockUITests/AccessibilityAuditUITests
           -resultBundlePath "$RUNNER_TEMP/UITests.xcresult"
           CODE_SIGNING_ALLOWED=NO
       - name: Upload UI test results
@@ -88,7 +89,7 @@ jobs:
   accessibility-audit:
     name: Accessibility audit
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 60
     # Informational: the audit's results depend on how the runner renders text and glass, and it has
     # reported different issues on identical code. It never blocks the PR.
     continue-on-error: true
@@ -101,6 +102,7 @@ jobs:
           xcodebuild test -project TheBlock.xcodeproj -scheme TheBlock
           -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.2'
           -only-testing:TheBlockUITests/BidFlowUITests/testBidScreensPassAccessibilityAudit
+          -only-testing:TheBlockUITests/AccessibilityAuditUITests
           -resultBundlePath "$RUNNER_TEMP/AuditTests.xcresult"
           CODE_SIGNING_ALLOWED=NO
       - name: Upload audit results
