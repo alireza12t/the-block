@@ -805,7 +805,9 @@ final class AccessibilityAuditUITests: XCTestCase {
 
     @MainActor
     private func dragDownOnList() {
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)))
+        // Start well inside the rows: with filters on, the chips row under the header reaches about a third of the way
+        // down an iPhone SE, and a drag that starts on it doesn't scroll the list.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
     }
 
     /// Filters is a button in the list's header, and moves to the toolbar's overflow menu at the big text sizes.
