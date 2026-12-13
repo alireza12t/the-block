@@ -166,9 +166,7 @@ struct BidConfirmRow: View {
         Button("Cancel", action: onCancel)
             .buttonStyle(SheetButtonStyle(prominent: false))
             .disabled(isSending)
-            #if os(macOS)
             .keyboardShortcut(.cancelAction)
-            #endif
             .accessibilityIdentifier("bid.cancel")
     }
 
@@ -186,6 +184,7 @@ struct BidConfirmRow: View {
             }
         }
         .buttonStyle(SheetButtonStyle(prominent: true, showsAsBusy: isSending))
+        .keyboardShortcut(.defaultAction)
         .disabled(isSending || !canConfirm)
         .accessibilityIdentifier(confirmIdentifier)
     }

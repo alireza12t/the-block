@@ -67,13 +67,19 @@ struct StatusBadge: View {
     /// How the detail is read aloud, such as "3 minutes 12 seconds". Defaults to `detail`.
     var spokenDetail: String?
 
+    @Environment(\.dynamicTypeSize) private var dynamicType
+
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: kind.symbol)
                 .imageScale(.small)
                 .symbolDraw(isEnabled: kind == .winning || kind == .won)
                 .symbolPulse(isActive: kind == .live)
+            // One line, so a narrow column shrinks the word a little instead of breaking "WINNING" in two.
+            // The big text sizes may wrap between words.
             Text(label)
+                .lineLimit(dynamicType.isAccessibilitySize ? 2 : 1)
+                .minimumScaleFactor(0.8)
         }
         .font(.caption.weight(.bold))
         .textCase(.uppercase)

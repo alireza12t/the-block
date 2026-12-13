@@ -192,6 +192,8 @@ struct InventoryView: View {
         let picker = Picker("Auction status", selection: selection) {
             ForEach(Self.segmentOrder, id: \.self) { phase in
                 Text("\(phase.title) \(results.count(phase))")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                     .accessibilityLabel("\(phase.title), \(results.count(phase)) vehicles")
                     .tag(phase)
             }
@@ -216,6 +218,8 @@ struct InventoryView: View {
             }
         } label: {
             Label(query.sort.title, systemImage: "arrow.up.arrow.down")
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .foregroundStyle(BlockColor.accent)
                 .frame(minHeight: 44)
         }
@@ -229,6 +233,8 @@ struct InventoryView: View {
             HStack {
                 Button { showFilters = true } label: {
                     Label(filtersLabel, systemImage: "line.3.horizontal.decrease")
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 .buttonStyle(.bordered)
                 .tint(BlockColor.accent)

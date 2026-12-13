@@ -238,3 +238,15 @@ extension FocusedValues {
         set { self[ConfirmResetKey.self] = newValue }
     }
 }
+
+/// Lets the Auction menu's Bid command reach the focused window's open lot.
+struct BidOnSelectedLotKey: FocusedValueKey {
+    typealias Value = () -> Void
+}
+
+extension FocusedValues {
+    var bidOnSelectedLot: (() -> Void)? {
+        get { self[BidOnSelectedLotKey.self] }
+        set { self[BidOnSelectedLotKey.self] = newValue }
+    }
+}
