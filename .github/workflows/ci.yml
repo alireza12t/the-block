@@ -6,16 +6,23 @@ on:
   pull_request:
     branches: [main]
 
-# macos-26 (arm64) ships Xcode 26.0.1 to 26.6 and iOS 26.x simulators.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# macos-26 (arm64) ships Xcode 26.0.1 to 26.6 and iOS 26.2, 26.4 and 26.5
+# simulators. No iOS 18 runtime is installed, so there is no iOS 18 job.
 # Source: actions/runner-images images/macos/macos-26-arm64-Readme.md
 env:
   DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
 
 jobs:
   package-tests:
+    name: Package
     runs-on: macos-26
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Package resource matches data/vehicles.json
         run: cmp data/vehicles.json AuctionKit/Sources/AuctionKit/Resources/vehicles.json
       - name: swift test
@@ -23,9 +30,11 @@ jobs:
         run: swift test
 
   app:
+    name: Build and unit tests
     runs-on: macos-26
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Build for iOS Simulator
         run: >
           xcodebuild build -project TheBlock.xcodeproj -scheme TheBlock
@@ -41,4 +50,23 @@ jobs:
           xcodebuild test -project TheBlock.xcodeproj -scheme TheBlock
           -destination 'platform=iOS Simulator,name=iPhone 17'
           -only-testing:TheBlockTests
+          CODE_SIGNING_ALLOWED=NO
+      - name: Unit tests on macOS
+        run: >
+          xcodebuild test -project TheBlock.xcodeproj -scheme TheBlock
+          -destination 'platform=macOS'
+          -only-testing:TheBlockTests
+          CODE_SIGNING_ALLOWED=NO
+
+  ui-tests:
+    name: UI tests
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: UI tests on iPhone 17 Simulator
+        run: >
+          xcodebuild test -project TheBlock.xcodeproj -scheme TheBlock
+          -destination 'platform=iOS Simulator,name=iPhone 17'
+          -only-testing:TheBlockUITests
           CODE_SIGNING_ALLOWED=NO
