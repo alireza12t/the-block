@@ -36,6 +36,9 @@ struct AppShell: View {
     /// iPhone: the lots pushed on top of the inventory and My bids.
     @State private var inventoryPath: [Vehicle.ID] = []
     @State private var myBidsPath: [Vehicle.ID] = []
+    /// Lots the outbid banner opened. They push without the zoom: their row may be off screen, or
+    /// under another lot's detail, and the zoom would grow out of the wrong place.
+    @State private var openedFromBanner: Set<Vehicle.ID> = []
     @State private var showSettings = false
     /// iPad: the list and the detail both show from the start, whatever the size or turn.
     @State private var columnVisibility = NavigationSplitViewVisibility.doubleColumn
@@ -84,8 +87,8 @@ struct AppShell: View {
         .focusedSceneValue(\.confirmingReset, $confirmingReset)
         .onChange(of: usesTabs) { _, tabs in carrySelection(toTabs: tabs) }
         .environment(detailSessions)
-        .onChange(of: inventoryPath) { _, _ in pruneDetailSessions() }
-        .onChange(of: myBidsPath) { _, _ in pruneDetailSessions() }
+        .onChange(of: inventoryPath) { _, _ in pruneDetailSessions(); pruneBannerOpens() }
+        .onChange(of: myBidsPath) { _, _ in pruneDetailSessions(); pruneBannerOpens() }
         .onChange(of: selectedVehicleID) { _, _ in pruneDetailSessions() }
         .onChange(of: section) { _, _ in pruneDetailSessions() }
         #if os(iOS)
@@ -101,7 +104,12 @@ struct AppShell: View {
         if !alerts.isEmpty {
             OutbidBanner(alerts: alerts, onScreenLotID: lotID, inNarrowColumn: inNarrowColumn) {
                 outbid.dismissAll()
-                if alerts.count == 1 { open(alerts[0].vehicleID) } else { openMyBids() }
+                if alerts.count == 1 {
+                    openedFromBanner.insert(alerts[0].vehicleID)
+                    open(alerts[0].vehicleID)
+                } else {
+                    openMyBids()
+                }
             } dismiss: {
                 outbid.dismissAll()
             }
@@ -161,6 +169,16 @@ struct AppShell: View {
         }
     }
 
+    private func pruneBannerOpens() {
+        openedFromBanner.formIntersection(inventoryPath + myBidsPath)
+    }
+
+    /// A row tap: the detail zooms out of that row.
+    private func pushFromRow(_ id: Vehicle.ID, onto path: inout [Vehicle.ID]) {
+        openedFromBanner.remove(id)
+        if path.last != id { path.append(id) }
+    }
+
     /// Tells VoiceOver once when the connection drops or comes back. It lives here, not in the banner,
     /// so two screens showing the banner never say it twice.
     private func announceConnection(_ online: Bool) {
@@ -174,11 +192,11 @@ struct AppShell: View {
         TabView(selection: Binding(get: { section ?? .inventory }, set: { section = $0 })) {
             Tab(ShellSection.inventory.title, systemImage: ShellSection.inventory.symbol, value: ShellSection.inventory) {
                 NavigationStack(path: $inventoryPath) {
-                    withBanner(InventoryView(mode: .push(open: { id in if inventoryPath.last != id { inventoryPath.append(id) } }), query: $inventoryQuery, showFilters: $showFilters))
+                    withBanner(InventoryView(mode: .push(open: { id in pushFromRow(id, onto: &inventoryPath) }), query: $inventoryQuery, showFilters: $showFilters))
                         .toolbar { settingsButton }
                         .navigationDestination(for: Vehicle.ID.self) { id in
                             withBanner(VehicleDetailHost(vehicle: store.vehicle(withID: id), stack: .inventory), onScreen: id)
-                                .lotZoomDestination(id: id, in: inventoryZoom)
+                                .lotZoomDestination(id: id, in: inventoryZoom, enabled: !openedFromBanner.contains(id))
                         }
                 }
                 .environment(\.lotZoomNamespace, inventoryZoom)
@@ -186,13 +204,13 @@ struct AppShell: View {
             Tab(ShellSection.myBids.title, systemImage: ShellSection.myBids.symbol, value: ShellSection.myBids) {
                 NavigationStack(path: $myBidsPath) {
                     withBanner(MyBidsView(
-                        mode: .push(open: { id in if myBidsPath.last != id { myBidsPath.append(id) } }),
+                        mode: .push(open: { id in pushFromRow(id, onto: &myBidsPath) }),
                         browseInventory: { section = .inventory }
                     ))
                     .toolbar { settingsButton }
                     .navigationDestination(for: Vehicle.ID.self) { id in
                         withBanner(VehicleDetailHost(vehicle: store.vehicle(withID: id), stack: .myBids), onScreen: id)
-                            .lotZoomDestination(id: id, in: myBidsZoom)
+                            .lotZoomDestination(id: id, in: myBidsZoom, enabled: !openedFromBanner.contains(id))
                     }
                 }
                 .environment(\.lotZoomNamespace, myBidsZoom)

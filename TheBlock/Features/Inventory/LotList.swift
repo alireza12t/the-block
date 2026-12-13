@@ -94,10 +94,11 @@ extension View {
     }
 
     /// The detail grows out of the tapped row and shrinks back into it on the way back, or with a
-    /// swipe down. The system turns the zoom into a crossfade with Reduce Motion on.
-    @ViewBuilder func lotZoomDestination(id: Vehicle.ID, in namespace: Namespace.ID) -> some View {
+    /// swipe down. The system turns the zoom into a crossfade with Reduce Motion on. Off for a lot
+    /// that wasn't opened from its row (the outbid banner's View), which gets the plain push.
+    @ViewBuilder func lotZoomDestination(id: Vehicle.ID, in namespace: Namespace.ID, enabled: Bool = true) -> some View {
         #if os(iOS)
-        navigationTransition(.zoom(sourceID: id, in: namespace))
+        if enabled { navigationTransition(.zoom(sourceID: id, in: namespace)) } else { self }
         #else
         self
         #endif
