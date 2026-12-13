@@ -60,7 +60,7 @@ final class QMotionExploreUITests: XCTestCase {
             pause(0.4); shot("09-outbid-roll-early")
             note("price tag: \(describe(app.descendants(matching: .any)["price.tag"].firstMatch))")
             pause(1.0); shot("10-outbid-roll-settled")
-            app.navigationBars.buttons.element(boundBy: 0).tap()
+            goBack()
             pause(0.8); shot("11-list-after-outbid")
         } else { note("NO outbid banner within 30 s") }
         // Idea 7: offline.
@@ -69,7 +69,7 @@ final class QMotionExploreUITests: XCTestCase {
         note("offline banner: \(describe(app.offlineBanner))")
         if app.buttons["offline.hide"].exists { app.buttons["offline.hide"].tap(); pause(0.6); shot("13-offline-folded") }
         try openFirstLot(); pause(0.5); shot("14-offline-detail")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack()
         setOffline(false, settle: 0.4); shot("15-back-online"); pause(2.5)
         try search("zzzz"); shot("16-empty-search")
         // Idea 7: first load fails twice, tries again by itself.
@@ -118,7 +118,7 @@ final class QMotionExploreUITests: XCTestCase {
             pause(0.2); shot("22-reserve-met-0.2s")
             pause(0.8); shot("23-reserve-met-1s")
             note("reserve after rival: \(describe(app.descendants(matching: .any)["detail.reserve"]))")
-            app.navigationBars.buttons.element(boundBy: 0).tap()
+            goBack()
             pause(0.8); shot("24-reserve-row")
         } else { note("NO rival answer within 25 s") }
     }
@@ -138,7 +138,7 @@ final class QMotionExploreUITests: XCTestCase {
             pause(s); shot("31-detail-ring-\(i)")
             note("detail.countdown at \(Int(Date().timeIntervalSince(started))) s: \(describe(app.descendants(matching: .any)["detail.countdown"]))")
         }
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack()
         pause(0.8)
         drag(0.75, 0.45)
         shot("32-scrolled")
@@ -240,26 +240,29 @@ final class QMotionExploreUITests: XCTestCase {
             confirm.tap()
             if app.staticTexts["bid.banner.message"].waitForExistence(timeout: 10) { break }
         }
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack()
         let view = app.buttons["outbid.view"]
         XCTAssertTrue(view.waitForExistence(timeout: 30))
         view.tap()
         XCTAssertTrue(app.buttons["detail.bid"].waitForExistence(timeout: 5))
         pause(1); shot("60-banner-pushed-detail")
-        // Now My bids, the same lot.
+        // The tab bar is hidden on a pushed lot, so My bids can only be reached after Back.
+        note("tab bar visible on the banner-pushed lot: \(app.tabBars.firstMatch.exists)")
+        goBack()
+        pause(1.2)
         app.tabBars.buttons["My bids"].tap()
         pause(0.8); shot("61-mybids")
         app.firstLotRow.tap()
         XCTAssertTrue(app.buttons["detail.bid"].waitForExistence(timeout: 8))
         pause(1); shot("62-mybids-detail")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack()
         pause(0.2); shot("63-mybids-back-0.2s")
         pause(1.2); shot("64-mybids-back")
         app.tabBars.buttons["Inventory"].tap()
         pause(1); shot("65-inventory-after")
         note("Inventory shows a detail still pushed: \(app.buttons["detail.bid"].exists)")
         if app.buttons["detail.bid"].exists {
-            app.navigationBars.buttons.element(boundBy: 0).tap()
+            goBack()
             pause(0.3); shot("66-inventory-back-0.3s")
             pause(1.2); shot("67-inventory-back")
         }
@@ -273,8 +276,69 @@ final class QMotionExploreUITests: XCTestCase {
         pause(0.3); shot("71-chips-arriving")
         pause(3); shot("72-photos-in")
         try openFirstLot(); pause(1); shot("73-detail")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack()
         pause(1.2); shot("74-back")
+    }
+
+    /// Risk 5: what the accessibility audit reports on the detail screen and the bid sheet. Every issue is logged and ignored.
+    func testAuditProbe() throws {
+        begin([])
+        try openFirstLot()
+        func probe(_ screen: String) throws {
+            try app.performAccessibilityAudit { issue in
+                let e = issue.element
+                self.note("AUDIT \(screen): type \(issue.auditType.rawValue) element id '\(e?.identifier ?? "")' label '\(e?.label ?? "")' frame \(e?.frame ?? .zero) -- \(issue.compactDescription) / \(issue.detailedDescription)")
+                return true
+            }
+        }
+        shot("80-audit-detail")
+        try probe("detail")
+        drag(0.8, 0.3); pause(0.6)
+        shot("80b-audit-detail-scrolled")
+        try probe("detail-scrolled")
+        drag(0.3, 0.8); drag(0.3, 0.8); pause(0.6)
+        app.buttons["detail.bid"].tap()
+        XCTAssertTrue(app.buttons["bid.confirm"].waitForExistence(timeout: 5))
+        shot("81-audit-sheet")
+        try probe("sheet")
+    }
+
+    /// At the big text sizes, can the buyer reach Retry now on the failed first load (scrolling if needed)?
+    func testRetryReachableOnFailedLoad() throws {
+        begin(["-failFirstLoads", "9", "-noAutoRetry"], waitForList: false)
+        _ = app.staticTexts["Couldn't load auctions"].waitForExistence(timeout: 12)
+        pause(0.5)
+        let retry = app.buttons["inventory.retry"]
+        note("Retry now exists \(retry.exists), hittable before scrolling \(retry.exists && retry.isHittable), frame \(retry.frame)")
+        shot("90-failed-top")
+        for i in 1...4 where !(retry.exists && retry.isHittable) {
+            drag(0.8, 0.3); pause(0.4)
+            note("after drag \(i): exists \(retry.exists) hittable \(retry.exists && retry.isHittable) frame \(retry.frame)")
+        }
+        shot("91-failed-scrolled")
+    }
+
+    /// Network profiles: cold launches under each. Time until the list shows, whether the failed screen showed, and
+    /// whether the automatic retry got past it without a tap.
+    func testNetworkProfiles() throws {
+        for (profile, count) in [("fast", 3), ("realistic", 5), ("unreliable", 8)] {
+            var summary: [String] = []
+            for i in 0..<count {
+                begin(["-networkProfile", profile], waitForList: false)
+                let t0 = Date()
+                var sawFailed = false, maxSeen = ""
+                while Date().timeIntervalSince(t0) < 40, !app.inventoryList.exists {
+                    if app.staticTexts["Couldn't load auctions"].exists {
+                        sawFailed = true
+                        if i == 0 || maxSeen.isEmpty { shot("95-\(profile)-failed"); maxSeen = "shot" }
+                    }
+                    pause(0.3)
+                }
+                let secs = String(format: "%.1f", Date().timeIntervalSince(t0))
+                summary.append("launch \(i): list after \(secs) s, failed screen seen \(sawFailed), got list \(app.inventoryList.exists)")
+            }
+            note("\(profile): " + summary.joined(separator: " | "))
+        }
     }
 
     // MARK: Helpers
@@ -300,6 +364,11 @@ final class QMotionExploreUITests: XCTestCase {
         let url = dir.appendingPathComponent("marks.txt")
         if let handle = try? FileHandle(forWritingTo: url) { handle.seekToEndOfFile(); handle.write(Data(line.utf8)); try? handle.close() }
         else { try? Data(line.utf8).write(to: url) }
+    }
+
+    /// Back from a lot on iPhone. On iPad the lot opens in the detail column, so there is nothing to go back from.
+    private func goBack() {
+        if !isPad { app.navigationBars.buttons.element(boundBy: 0).tap() }
     }
 
     private func pause(_ seconds: Double) { RunLoop.current.run(until: Date().addingTimeInterval(seconds)) }
@@ -343,8 +412,7 @@ final class QMotionExploreUITests: XCTestCase {
     }
 
     private var searchField: XCUIElement {
-        let s = app.searchFields.firstMatch
-        return s.exists ? s : app.textFields.matching(NSPredicate(format: "placeholderValue CONTAINS 'Make, model'")).firstMatch
+        app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'Make, model, VIN or lot'")).firstMatch
     }
 
     private func openFirstLot() throws {
@@ -355,9 +423,13 @@ final class QMotionExploreUITests: XCTestCase {
     }
 
     private func search(_ text: String) throws {
+        if !searchField.exists { drag(0.3, 0.7) }
+        guard searchField.waitForExistence(timeout: 5) else {
+            shot("debug-no-search")
+            note("SEARCH FIELD NOT FOUND after pull down")
+            return
+        }
         let field = searchField
-        if !field.exists { drag(0.3, 0.7) }
-        if !field.waitForExistence(timeout: 5) { shot("debug-no-search"); note(app.debugDescription.split(separator: "\n").filter { $0.contains("earch") || $0.contains("TextField") }.joined(separator: " | ")) }
         field.tap()
         let clear = app.buttons["Clear text"].firstMatch
         if clear.exists { clear.tap() }
@@ -375,15 +447,14 @@ final class QMotionExploreUITests: XCTestCase {
     }
 
     private func setOffline(_ on: Bool, settle: Double = 0.8) {
-        openSettings()
-        let toggle = reveal(app.switches["settings.simulateOffline"])
-        if (toggle.value as? String == "1") != on { toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap() }
-        app.buttons["Done"].tap()
+        openSettings(app)
+        setSwitch("settings.simulateOffline", on: on, in: app, verify: false)
+        closeSettings(app)
         pause(settle)
     }
 
     private func reveal(_ element: XCUIElement) -> XCUIElement {
-        for _ in 0..<8 where !element.isHittable {
+        for _ in 0..<30 where !(element.exists && element.isHittable) {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
                 .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
         }
