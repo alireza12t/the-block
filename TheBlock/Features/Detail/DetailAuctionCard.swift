@@ -67,13 +67,14 @@ struct DetailAuctionCard: View {
 
     private var price: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(DetailCopy.priceLabel(for: state))
-                .font(.footnote)
-                .foregroundStyle(BlockColor.ink2)
-            Text(AuctionFormat.price(state.currentBid ?? state.startingBid))
-                .font(.largeTitle.bold().monospacedDigit())
-                .foregroundStyle(BlockColor.ink)
-                .minimumScaleFactor(0.7)
+            RollingPrice(
+                label: DetailCopy.priceLabel(for: state),
+                amount: state.currentBid ?? state.startingBid,
+                labelFont: .footnote,
+                priceFont: .largeTitle.bold(),
+                spacing: 2,
+                minimumScaleFactor: 0.7
+            )
             Text(DetailCopy.bidSummary(for: state))
                 .font(.subheadline)
                 .foregroundStyle(BlockColor.ink2)

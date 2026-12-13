@@ -148,14 +148,7 @@ struct ComfortableRow: View {
             Text([content.condition, content.damageNotes].compactMap { $0 }.joined(separator: " · "))
                 .foregroundStyle(BlockColor.ink2)
             HStack(alignment: .lastTextBaseline) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(content.priceLabel)
-                        .font(.subheadline)
-                        .foregroundStyle(BlockColor.ink2)
-                    Text(content.price)
-                        .font(.title2.weight(.bold))
-                        .foregroundStyle(BlockColor.ink)
-                }
+                RollingPrice(label: content.priceLabel, amount: content.priceAmount)
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 0) {
                     Text(content.bids)
@@ -189,9 +182,7 @@ struct CompactRow: View {
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 4)
-                    Text(content.price)
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(BlockColor.ink)
+                    RollingPriceText(amount: content.priceAmount, font: .subheadline.weight(.bold))
                 }
                 Text(content.compactDetails)
                     .font(.footnote)
@@ -226,14 +217,7 @@ struct StackedRow: View {
                 if let notes = content.damageNotes { Text(notes) }
             }
             .foregroundStyle(BlockColor.ink2)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(content.priceLabel)
-                    .font(.subheadline)
-                    .foregroundStyle(BlockColor.ink2)
-                Text(content.price)
-                    .font(.title2.weight(.bold))
-                    .foregroundStyle(BlockColor.ink)
-            }
+            RollingPrice(label: content.priceLabel, amount: content.priceAmount)
             Text(content.bids)
                 .foregroundStyle(BlockColor.ink2)
             ReserveLine(text: content.reserve, content: content)

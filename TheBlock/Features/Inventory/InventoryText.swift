@@ -95,7 +95,10 @@ struct LotRowContent: Equatable {
         }
     }
 
-    var price: String { AuctionFormat.price(state.currentBid ?? state.startingBid, locale: locale) }
+    var price: String { AuctionFormat.price(priceAmount, locale: locale) }
+
+    /// The number behind `price`, for the rolling price.
+    var priceAmount: Int { state.currentBid ?? state.startingBid }
 
     var bids: String {
         if state.isBought { return DetailCopy.boughtWithBuyNow }
