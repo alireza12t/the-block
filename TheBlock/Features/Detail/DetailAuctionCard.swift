@@ -186,22 +186,29 @@ private struct StandingBlock: View {
     }
 }
 
+/// The reserve in words, with a lock. When the reserve is met the lock opens once and the line
+/// rewrites; that is the screen's one emphasized moment for it. With Reduce Motion both swap at once.
 private struct ReserveBlock: View {
     let line: DetailCopy.ReserveLine
     let status: ReserveStatus
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: symbol)
+            Image(systemName: ReserveLock.symbol(for: status))
                 .font(.title3)
                 .foregroundStyle(status == .met ? BlockColor.reserveMet : BlockColor.ink2)
+                .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace.downUp))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(line.headline).font(.subheadline.bold()).foregroundStyle(BlockColor.ink)
                 Text(line.detail).font(.subheadline).foregroundStyle(BlockColor.ink2)
             }
+            .contentTransition(reduceMotion ? .identity : .opacity)
             Spacer(minLength: 0)
         }
+        .animation(reduceMotion ? nil : (status == .met ? Motion.emphasis : nil), value: status)
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(BlockColor.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -209,11 +216,4 @@ private struct ReserveBlock: View {
         .accessibilityIdentifier("detail.reserve")
     }
 
-    private var symbol: String {
-        switch status {
-        case .met: "checkmark.circle.fill"
-        case .notMet: "circle"
-        case .noReserve: "circle.slash"
-        }
-    }
 }
