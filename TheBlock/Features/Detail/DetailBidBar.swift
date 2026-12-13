@@ -10,32 +10,56 @@ struct DetailBidBar: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            if let reason = model.reason {
-                Label(reason, systemImage: "info.circle")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(BlockColor.ink)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(BlockColor.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(BlockColor.hairline) }
-                    .accessibilityIdentifier("detail.bar.reason")
-                    .onAppear { announce(reason) }
-                    .onChange(of: reason) { _, new in announce(new) }
+            if let reason = model.reason { reasonCard(reason) }
+            if hasButtons {
+                buttons
+                // Two stacked buttons at the largest sizes would cover a quarter of the screen.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                .padding(8)
+                .glassBar(in: RoundedRectangle(cornerRadius: 34, style: .continuous))
+                .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { buyNowButton.fixedSize(horizontal: true, vertical: false); bidButton }
-                VStack(spacing: 8) { bidButton; buyNowButton }
-            }
-            // Two stacked buttons at the largest sizes would cover a quarter of the screen.
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            .padding(8)
-            .glassBar(in: RoundedRectangle(cornerRadius: 34, style: .continuous))
-            .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
         }
         .frame(maxWidth: 560)
         .padding(.horizontal, 12)
         .padding(.bottom, 8)
         .padding(.top, 4)
+    }
+
+    @ViewBuilder private var buttons: some View {
+        if model.showsBid {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { buyNowButton.fixedSize(horizontal: true, vertical: false); bidButton }
+                VStack(spacing: 8) { bidButton; buyNowButton }
+            }
+        } else {
+            buyNowButton
+        }
+    }
+
+    private var hasButtons: Bool {
+        model.showsBid || model.buyNowPrice != nil
+    }
+
+    /// The reason a button is off, on a solid card as wide as the bar. Solid and
+    /// full width, so it holds its own place above the buttons and never sits half over the page.
+    private func reasonCard(_ reason: String) -> some View {
+        Label {
+            Text(reason).fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: "info.circle")
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(BlockColor.ink)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(BlockColor.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(BlockColor.hairline) }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("detail.bar.reason")
+        .onAppear { announce(reason) }
+        .onChange(of: reason) { _, new in announce(new) }
     }
 
     private func announce(_ reason: String) {
@@ -55,6 +79,8 @@ struct DetailBidBar: View {
 
     @ViewBuilder private var bidButton: some View {
         switch model.primary {
+        case .bid where !model.showsBid:
+            EmptyView()
         case .bid(let amount):
             Button("Bid \(AuctionFormat.price(amount))", action: onBid)
                 .buttonStyle(BarButtonStyle(prominent: true))

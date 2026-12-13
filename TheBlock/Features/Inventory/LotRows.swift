@@ -69,10 +69,17 @@ private struct BadgeRow: View {
     let content: LotRowContent
 
     var body: some View {
-        HStack(spacing: 6) {
-            CountdownBadge(state: content.state)
-            if let buyer = content.state.buyerStatus { StatusBadge(kind: buyer) }
+        // Side by side when they fit. In a narrow row the buyer badge drops under the countdown
+        // instead of one of them wrapping its words.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) { badges }
+            VStack(alignment: .leading, spacing: 4) { badges }
         }
+    }
+
+    @ViewBuilder private var badges: some View {
+        CountdownBadge(state: content.state)
+        if let buyer = content.state.buyerStatus { StatusBadge(kind: buyer) }
     }
 }
 

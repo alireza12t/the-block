@@ -196,26 +196,39 @@ struct BidBarModelTests {
         #expect(model?.reason == nil)
     }
 
-    @Test func leadingDisablesBidButNotBuyNow() throws {
+    @Test func leadingHidesTheBidButtonAndKeepsBuyNow() throws {
         let car = try vehicle()
         let leading = state(car, actions: [.bid(vehicleID: "v1", amount: 20_100, at: live)], at: live.addingTimeInterval(1))
         let model = BidBarModel.make(state: leading, isOnline: true, requestInFlight: false)
+        // Board B: the detail card says "You're winning", the bar keeps only Buy now.
+        #expect(model?.showsBid == false)
         #expect(model?.canBid == false)
-        #expect(model?.reason == "You're winning.")
+        #expect(model?.reason == nil)
         #expect(model?.canBuyNow == true)
     }
 
-    @Test func theReasonIsAnnouncedUnlessTheSheetOrBannerAlreadyDoes() throws {
-        let car = try vehicle()
+    @Test func leadingWithoutBuyNowLeavesTheBarEmptyBecausePageSaysWinning() throws {
+        let car = try vehicle(buyNow: nil)
         let leading = state(car, actions: [.bid(vehicleID: "v1", amount: 20_100, at: live)], at: live.addingTimeInterval(1))
-        // Opening a lot you already lead: the bar says so.
-        #expect(BidBarModel.make(state: leading, isOnline: true, requestInFlight: false)?.announcesReason == true)
-        // Right after placing a bid the result banner says it, so the bar stays quiet.
-        #expect(BidBarModel.make(state: leading, isOnline: true, requestInFlight: false, resultBannerShowing: true)?.announcesReason == false)
-        // While a request is out the sheet announces it.
+        let model = BidBarModel.make(state: leading, isOnline: true, requestInFlight: false)
+        #expect(model?.showsBid == false)
+        #expect(model?.buyNowPrice == nil)
+        #expect(model?.reason == nil)
+        #expect(DetailCopy.liveStanding(for: leading)?.headline == "You're winning")
+    }
+
+    @Test func offlineWhileLeadingStillSaysSo() throws {
+        let car = try vehicle(buyNow: nil)
+        let leading = state(car, actions: [.bid(vehicleID: "v1", amount: 20_100, at: live)], at: live.addingTimeInterval(1))
+        let model = BidBarModel.make(state: leading, isOnline: false, requestInFlight: false)
+        #expect(model?.reason == "Bidding is paused while you're offline.")
+        #expect(model?.showsBid == false)
+    }
+
+    @Test func theReasonIsNotAnnouncedWhileTheSheetIsSending() throws {
+        let car = try vehicle()
+        #expect(BidBarModel.make(state: state(car), isOnline: false, requestInFlight: false)?.announcesReason == true)
         #expect(BidBarModel.make(state: state(car), isOnline: true, requestInFlight: true)?.announcesReason == false)
-        // Offline is always announced, banner or not.
-        #expect(BidBarModel.make(state: state(car), isOnline: false, requestInFlight: false, resultBannerShowing: true)?.announcesReason == true)
     }
 
     @Test func whileASheetIsSendingTheBarDoesNotAnnounceWinningEvenAfterTheBidLanded() throws {

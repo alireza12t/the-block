@@ -29,6 +29,7 @@ final class BidFlow {
     /// redraw itself while it closes.
     private(set) var heldState: LotState?
     @ObservationIgnored private var isSheetOpen = false
+    @ObservationIgnored private var keepsStateOnNextAppearance = false
     /// How long "Placing bid…" stays on screen at least, so a fast reply doesn't flash the spinner for a few frames.
     @ObservationIgnored private let minimumSendingTime: Duration
     /// How the hold waits. Real time in the app; tests pass their own so they don't race the clock.
@@ -46,8 +47,18 @@ final class BidFlow {
 
     // MARK: Sheet lifecycle
 
+    /// The screen under an open sheet is being rebuilt (a phone turning between tabs and split view),
+    /// so the sheet will appear again. Its amount and failure message are kept, not reset.
+    func keepSheetStateForReappearance() {
+        keepsStateOnNextAppearance = true
+    }
+
     func sheetAppeared() {
         isSheetOpen = true
+        if keepsStateOnNextAppearance {
+            keepsStateOnNextAppearance = false
+            return
+        }
         guard !isSubmitting else { return }
         selectedAmount = nil
         failure = nil

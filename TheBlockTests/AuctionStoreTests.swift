@@ -167,6 +167,90 @@ struct AuctionStoreTests {
         #expect(store.ledger.actions.isEmpty)
     }
 
+    // MARK: Test switches (Settings, Debug builds)
+
+    @Test func failTheNextRequestFailsOneBidThenSwitchesItselfOff() async throws {
+        let world = StoreWorld()
+        let store = world.makeStore()
+        await store.load()
+        let lot = try #require(store.liveLot())
+        store.failsNextRequest = true
+
+        // A refresh in between is not a bid, so it leaves the switch on.
+        await store.refresh()
+        #expect(store.failsNextRequest)
+
+        let before = store.ledger
+        let failed = await store.placeBid(vehicleID: lot.id, amount: store.state(for: lot).minimumNextBid)
+        guard case .failed(let error) = failed else { Issue.record("expected a failure, got \(failed)"); return }
+        #expect(error.isNetworkFailure)
+        #expect(store.ledger == before)
+        #expect(try world.savedLedger() == before)
+        #expect(!store.failsNextRequest, "the switch clears itself once a request used it")
+
+        let placed = await store.placeBid(vehicleID: lot.id, amount: store.state(for: lot).minimumNextBid)
+        guard case .placed = placed else { Issue.record("expected the next bid to go through, got \(placed)"); return }
+    }
+
+    @Test func failTheNextRequestAlsoFailsBuyNow() async throws {
+        let world = StoreWorld()
+        let store = world.makeStore()
+        await store.load()
+        let lot = try #require(store.vehicles.first { vehicle in
+            let state = store.state(for: vehicle)
+            if case .live = state.phase { return state.buyNowAvailable && state.leader != .buyer }
+            return false
+        })
+        store.failsNextRequest = true
+
+        let failed = await store.buyNow(vehicleID: lot.id)
+        guard case .failed(let error) = failed else { Issue.record("expected a failure, got \(failed)"); return }
+        #expect(error.isNetworkFailure)
+        #expect(store.ledger.actions.isEmpty)
+        #expect(!store.failsNextRequest)
+    }
+
+    @Test func simulateOfflineActsOfflineWithoutTouchingTheRealConnection() async throws {
+        let world = StoreWorld()
+        let store = world.makeStore()
+        await store.load()
+        let lot = try #require(store.liveLot())
+        #expect(store.isOnline)
+
+        store.simulatesOffline = true
+
+        #expect(!store.isOnline)
+        #expect(world.network.isOnline, "the real connection is left alone")
+        let outcome = await store.placeBid(vehicleID: lot.id, amount: store.state(for: lot).minimumNextBid)
+        #expect(outcome == .failed(.offline))
+        #expect(store.ledger.actions.isEmpty)
+
+        store.simulatesOffline = false
+        #expect(store.isOnline)
+        await store.reconnectRefresh?.value
+        let placed = await store.placeBid(vehicleID: lot.id, amount: store.state(for: lot).minimumNextBid)
+        guard case .placed = placed else { Issue.record("expected the bid to go through, got \(placed)"); return }
+    }
+
+    @Test func simulateOfflineDoesNotHideARealOutage() async {
+        let world = StoreWorld()
+        let store = world.makeStore()
+        await store.load()
+
+        world.network.set(online: false)
+        store.simulatesOffline = true
+        store.simulatesOffline = false
+        #expect(!store.isOnline, "the device is still offline")
+
+        world.network.set(online: true)
+        #expect(store.isOnline)
+        // And a real drop while simulating stays offline when the real connection returns.
+        store.simulatesOffline = true
+        world.network.set(online: false)
+        world.network.set(online: true)
+        #expect(!store.isOnline)
+    }
+
     @Test func aFailedBidLeavesTheLedgerAlone() async throws {
         let world = StoreWorld()
         let store = world.makeStore(profile: .instant) { deps in

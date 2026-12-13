@@ -131,6 +131,19 @@ struct SettingsView: View {
                 Text("Reset restarts every auction from now and clears your bids. It asks first.")
             }
 
+            #if DEBUG
+            Section {
+                Toggle("Fail the next request", isOn: $store.failsNextRequest)
+                    .accessibilityIdentifier("settings.failNext")
+                Toggle("Simulate offline", isOn: $store.simulatesOffline)
+                    .accessibilityIdentifier("settings.simulateOffline")
+            } header: {
+                Text("Testing")
+            } footer: {
+                Text("Fail the next request makes your next bid or Buy now fail with a network error, then switches itself off. Simulate offline shows the offline banner and pauses bidding. Neither touches the real network, and neither is in release builds.")
+            }
+            #endif
+
             Section("About") {
                 LabeledContent("The Block", value: "Version \(Self.version)")
                     .accessibilityElement(children: .combine)
