@@ -12,6 +12,9 @@ struct OfflineBanner: View {
     let since: Date?
     /// Folds the banner into the strip. Nil leaves out the X (the detail screen's copy scrolls away with the page).
     var collapse: (() -> Void)?
+    /// On the detail screen the bid bar already says bidding is paused, so at the biggest sizes the
+    /// banner keeps only the time and leaves the bar room.
+    var bidBarSaysPaused = false
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -36,7 +39,7 @@ struct OfflineBanner: View {
                     .padding(.top, 12)
                     .accessibilityHidden(true)
             }
-            Text(Self.text(since: since, short: big))
+            Text(big && bidBarSaysPaused ? Self.headline(since: since) : Self.text(since: since, short: big))
                 .font(.subheadline.weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, 10)

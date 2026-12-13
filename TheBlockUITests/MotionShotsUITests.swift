@@ -147,23 +147,31 @@ final class MotionShotsUITests: XCTestCase {
         pause(3)
     }
 
-    /// Idea 8: a bid that meets the reserve. The lock opens once on the detail screen.
-    @MainActor
+    /// Idea 8: the buyer bids $100 under the reserve on A-0003, which has a rival. The rival's answer
+    /// meets the reserve while the buyer watches the detail screen, so the lock opens once.
     func testReserveMet() throws {
-        launch(["-rival", "off"])
+        launch(["-rival", "on"])
         try search("A-0003")
         try openFirstLot()
         app.buttons["detail.bid"].tap()
         let confirm = app.buttons["bid.confirm"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-        app.buttons["bid.chip.500"].tap()
-        pause(0.4)
-        mark("reserve")
+        // The minimum is $10,100 and the reserve $10,500: three steps up is $10,400.
+        for _ in 0..<3 { app.buttons["bid.chip.100"].tap() }
+        pause(0.3)
         confirm.tap()
         XCTAssertTrue(app.staticTexts["bid.banner.message"].waitForExistence(timeout: 10))
         _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: confirm)], timeout: 5)
-        pause(0.6)
+        // Bring the reserve block up into view.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)))
+        pause(0.5)
+        shot("reserve-before")
+        XCTAssertTrue(app.descendants(matching: .any)["outbid.banner"].waitForExistence(timeout: 20), "The rival should answer")
+        mark("reserve")
+        pause(0.8)
         shot("reserve-met-detail")
+        pause(1.5)
         app.navigationBars.buttons.element(boundBy: 0).tap()
         pause(1)
         shot("reserve-met-row")

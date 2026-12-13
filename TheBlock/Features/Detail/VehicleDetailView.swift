@@ -41,7 +41,7 @@ struct VehicleDetailView: View {
         @Bindable var session = session
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if !store.isOnline { OfflineBanner(since: store.offlineSince).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)) }
+                if !store.isOnline { OfflineBanner(since: store.offlineSince, bidBarSaysPaused: true).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)) }
                 top(state)
                 DetailConditionSection(vehicle: vehicle)
                 DetailDamageSection(notes: vehicle.damageNotes)
