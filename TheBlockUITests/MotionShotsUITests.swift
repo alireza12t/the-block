@@ -135,16 +135,15 @@ final class MotionShotsUITests: XCTestCase {
         pause(2.5)
         try search("zzzz")
         shot("empty-search")
-        var shown = false
-        for _ in 0..<25 {
-            launch(["-networkProfile", "unreliable"], waitForList: false)
-            if app.staticTexts["Couldn't load auctions"].waitForExistence(timeout: 8) { shown = true; break }
-        }
-        try XCTSkipUnless(shown, "The Unreliable profile did not fail the first load")
+        // The first load fails, then the store tries again by itself after two seconds.
+        launch(["-failFirstLoads", "1"], waitForList: false)
+        XCTAssertTrue(app.staticTexts["Couldn't load auctions"].waitForExistence(timeout: 10))
         mark("retry")
         pause(0.3)
         shot("retry-countdown")
-        pause(3)
+        XCTAssertTrue(app.descendants(matching: .any)["inventory.list"].waitForExistence(timeout: 10))
+        shot("retry-loaded")
+        pause(1.5)
     }
 
     /// Idea 8: the buyer bids $100 under the reserve on A-0003, which has a rival. The rival's answer

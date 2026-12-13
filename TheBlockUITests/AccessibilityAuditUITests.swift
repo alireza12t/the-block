@@ -392,17 +392,12 @@ final class AccessibilityAuditUITests: XCTestCase {
         }
     }
 
-    /// The inventory's "Couldn't load auctions" screen. It needs a failed first load, which the Unreliable
-    /// profile gives about one launch in three, so the test relaunches up to 25 times.
+    /// The inventory's "Couldn't load auctions" screen. `-failFirstLoads 1` fails the first load every time.
     @MainActor
     func testLoadFailedScreen() throws {
-        var shown = false
-        for _ in 0..<25 {
-            // The screen would try again by itself in two seconds, in the middle of the audit.
-            launch(profile: "unreliable", extra: ["-noAutoRetry"])
-            if app.staticTexts["Couldn't load auctions"].waitForExistence(timeout: 8) { shown = true; break }
-        }
-        try XCTSkipUnless(shown, "The Unreliable profile did not fail the first load in 25 launches")
+        // The screen would try again by itself in two seconds, in the middle of the audit.
+        launch(extra: ["-failFirstLoads", "1", "-noAutoRetry"])
+        XCTAssertTrue(app.staticTexts["Couldn't load auctions"].waitForExistence(timeout: 10))
         try checkpoint("inventory-load-failed")
         try assertReachable(app.buttons["inventory.retry"], screen: "inventory-load-failed")
     }
@@ -805,9 +800,7 @@ final class AccessibilityAuditUITests: XCTestCase {
 
     @MainActor
     private func dragDownOnList() {
-        // Start well inside the rows: with filters on, the chips row under the header reaches about a third of the way
-        // down an iPhone SE, and a drag that starts on it doesn't scroll the list.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)))
     }
 
     /// Filters is a button in the list's header, and moves to the toolbar's overflow menu at the big text sizes.

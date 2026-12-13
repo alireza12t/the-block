@@ -24,6 +24,21 @@ final class TheBlockUITests: XCTestCase {
         XCTAssertFalse(app.tabBars.firstMatch.exists)
     }
 
+    /// A failed first load shows the wait, then tries again by itself and the list comes in. Nobody taps.
+    @MainActor
+    func testAFailedFirstLoadTriesAgainByItself() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-networkProfile", "fast", "-rival", "off", "-resetLedger", "-skipOnboarding",
+            "-fixedNow", "2026-12-12T15:00:00Z", "-failFirstLoads", "1",
+        ]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Couldn't load auctions"].waitForExistence(timeout: 10))
+        // Two seconds of waiting (the countdown is only up that long, too short to check here), then the load.
+        XCTAssertTrue(app.descendants(matching: .any)["inventory.list"].waitForExistence(timeout: 15))
+        XCTAssertFalse(app.staticTexts["Couldn't load auctions"].exists)
+    }
+
     /// First launch: the welcome screen, a pick of Compact, and the list then shows compact rows.
     /// A second launch goes straight to the list.
     @MainActor
