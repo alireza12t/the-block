@@ -22,7 +22,7 @@ struct BuyNowSheet: View {
 
         BidSheetScaffold(
             title: price.map { "Buy it now for \(AuctionFormat.price($0))?" } ?? "Buy now",
-            subtitle: "\(DetailCopy.name(of: vehicle)) · Lot \(vehicle.lot)",
+            subtitle: "\(vehicle.nameWithTrim) · Lot \(vehicle.lot)",
             isSending: isSending
         ) {
             if let state {

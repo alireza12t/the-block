@@ -60,11 +60,11 @@ struct InventoryTests {
         #expect(label.hasSuffix("Lot \(vehicle.lot)"))
     }
 
-    @Test func aLotWithNoBidsSaysOpeningBid() async throws {
+    @Test func aLotWithNoBidsSaysStartingBid() async throws {
         let store = await loadedStore()
         let vehicle = try #require(store.vehicles.first { store.state(for: $0).currentBid == nil })
         let row = content(for: vehicle, in: store)
-        #expect(row.priceLabel == "Opening bid")
+        #expect(row.priceLabel == "Starting bid")
         #expect(row.bids == "No bids yet")
     }
 

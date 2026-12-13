@@ -27,13 +27,12 @@ enum BlockColor {
     static let warnFill = Color("WarnFill")
     static let warnInk = Color("WarnInk")
     static let warnLine = Color("WarnLine")
-    static let errorInk = Color("ErrorInk")
     static let reserveMet = Color("ReserveMet")
 
     /// Every asset name, so a test can check the catalog and the token table stay in step.
     static let assetNames = [
         "Background", "Surface", "Field", "PhotoTile", "Ink", "Ink2", "Hairline", "ControlBorder",
         "Accent", "OnAccent", "LiveFill", "OnLive", "EndingSoonFill", "OnEndingSoon", "UpcomingFill",
-        "OnUpcoming", "EndedInk", "WarnText", "WarnFill", "WarnInk", "WarnLine", "ErrorInk", "ReserveMet"
+        "OnUpcoming", "EndedInk", "WarnText", "WarnFill", "WarnInk", "WarnLine", "ReserveMet"
     ]
 }

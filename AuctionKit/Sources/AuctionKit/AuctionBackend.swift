@@ -92,7 +92,7 @@ public actor AuctionBackend: LedgerAccess {
                 clearedBids = !ledger.actions.isEmpty
                 // Applied even if the save fails: with nothing live the demo can't go on. The next
                 // launch would re-anchor again anyway.
-                ledger = BuyerLedger(anchor: newAnchor, rivalEnabled: ledger.rivalEnabled)
+                ledger = BuyerLedger(anchor: newAnchor, rivalEnabled: ledger.rivalIsOn)
                 epoch += 1
                 revision += 1
                 needsSave = true
@@ -123,7 +123,7 @@ public actor AuctionBackend: LedgerAccess {
         var updated = ledger
         let result = AuctionDesk.receive(
             request, vehicle: vehicle, window: window, ledger: &updated,
-            rival: RivalBidder(isEnabled: ledger.rivalEnabled), now: max(arrival, clock.now)
+            rival: RivalBidder(isEnabled: ledger.rivalIsOn), now: max(arrival, clock.now)
         )
         guard case .success = result else { return result }
         do {

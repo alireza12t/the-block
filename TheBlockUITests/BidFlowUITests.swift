@@ -4,11 +4,11 @@ import XCTest
 /// confirm, and see the result. The clock is fixed so the lot can't end mid-test, and no rival answers.
 final class BidFlowUITests: XCTestCase {
     /// The accessibility audit, minus reports on named elements that don't hold up when checked by hand
-    /// (the sheet at the largest text size is in docs/screenshots/task-09-largest-text.png):
+    ///:
     /// - Dynamic Type on the footer buttons: they are capped at accessibility1 on purpose, so the audit is right and the cap is the design.
     /// - Dynamic Type on the sheet's amount and summary rows: they use text styles and reflow; the audit can't see that inside a sheet.
     /// - Dynamic Type with no element named: the audit gives none for the amount and the rows' containers.
-    /// - Dynamic Type on the detail screen's countdown and two badges (task 8's views, which also use text styles).
+    /// - Dynamic Type on the detail screen's countdown and two badges, which also use text styles.
     /// - Text clipped on single-line numbers that are fully visible: the amount, the time left, the countdown, and two reports on iOS 26 that name no element.
     /// - Contrast on the grade number: it sits under the glass bid bar on iOS 26 and the audit samples the glass.
     private func audit(_ app: XCUIApplication) throws {

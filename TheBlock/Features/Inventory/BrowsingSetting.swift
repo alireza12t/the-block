@@ -2,7 +2,7 @@ import AuctionKit
 import SwiftUI
 
 extension BrowsingView {
-    /// The UserDefaults key. Settings (task 10) binds to the same key, and `-browsingView compact`
+    /// The UserDefaults key. Settings and the Mac menu bind to the same key, and `-browsingView compact`
     /// on the command line lands in the same place, since launch arguments fill UserDefaults.
     static let storageKey = "browsingView"
 }

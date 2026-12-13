@@ -3,28 +3,38 @@ import Foundation
 /// Everything the app saves: the time anchor and the buyer's actions, in the order they were accepted.
 /// Pure data. `AuctionBackend` decides when it is written, and the app's `LedgerStore` reads and writes the file.
 public struct BuyerLedger: Codable, Sendable, Hashable {
+    /// The layout of the saved file. Bump it when the shape changes in a way old readers can't skip.
+    public static let currentSchemaVersion = 1
+
+    public private(set) var schemaVersion: Int
     public var anchor: Date
     public private(set) var actions: [BuyerAction]
     /// Whether simulated dealers answer these bids. Rival replies are replayed, not saved, so the
-    /// setting is saved with the bids it applies to.
-    public var rivalEnabled: Bool
+    /// setting is saved with the bids it applies to. Nil in a file saved before the setting existed:
+    /// whoever opens the file fills it in (`LedgerStore.open`), and until then the rival counts as on.
+    public var rivalEnabled: Bool?
 
-    public init(anchor: Date, actions: [BuyerAction] = [], rivalEnabled: Bool = true) {
+    /// The setting as the auction uses it.
+    public var rivalIsOn: Bool { rivalEnabled ?? true }
+
+    public init(anchor: Date, actions: [BuyerAction] = [], rivalEnabled: Bool? = true) {
+        schemaVersion = Self.currentSchemaVersion
         self.anchor = anchor
         self.actions = actions
         self.rivalEnabled = rivalEnabled
     }
 
     private enum CodingKeys: String, CodingKey {
-        case anchor, actions, rivalEnabled
+        case schemaVersion, anchor, actions, rivalEnabled
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        // Files from before the version was written are version 1.
+        schemaVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
         anchor = try container.decode(Date.self, forKey: .anchor)
         actions = try container.decode([BuyerAction].self, forKey: .actions)
-        // Ledgers saved before the setting moved here were made with the rival on, the default then.
-        rivalEnabled = try container.decodeIfPresent(Bool.self, forKey: .rivalEnabled) ?? true
+        rivalEnabled = try container.decodeIfPresent(Bool.self, forKey: .rivalEnabled)
     }
 
     public mutating func append(_ action: BuyerAction) {

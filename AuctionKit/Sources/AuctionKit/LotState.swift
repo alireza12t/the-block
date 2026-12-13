@@ -46,7 +46,7 @@ public struct RivalBid: Sendable, Hashable {
     }
 }
 
-/// Hook for the simulated rival (task 4). `derive` asks it once per accepted buyer bid and replays
+/// Hook for the simulated rival. `derive` asks it once per accepted buyer bid and replays
 /// the reply at its time. Replies after `now`, outside the live window or no longer valid are dropped.
 public protocol RivalBidding: Sendable {
     func reply(toBuyerBid amount: Int, placedAt: Date, vehicle: Vehicle, window: AuctionWindow) -> RivalBid?

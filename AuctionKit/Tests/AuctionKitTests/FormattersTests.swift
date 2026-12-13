@@ -5,6 +5,15 @@ import Testing
 struct FormattersTests {
     let en = Locale(identifier: "en_CA")
 
+    @Test func theCarNameIsYearMakeModel() {
+        #expect(Fixture.vehicle().name == "2020 Test Car")
+        #expect(Fixture.vehicle().nameWithTrim == "2020 Test Car Base")
+    }
+
+    @Test func aCarWithoutATrimHasNoTrailingSpace() {
+        #expect(Fixture.vehicle(trim: "").nameWithTrim == "2020 Test Car")
+    }
+
     @Test func priceUsesNarrowDollarInEnglish() {
         #expect(AuctionFormat.price(34_000, locale: en) == "$34,000")
         #expect(AuctionFormat.price(34_000, locale: Locale(identifier: "en_US")) == "$34,000")

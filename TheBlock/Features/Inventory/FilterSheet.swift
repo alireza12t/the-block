@@ -66,7 +66,7 @@ struct FilterSheet: View {
                 ForEach(bodyStyles, id: \.self) { style in
                     let isOn = query.bodyStyles.contains(style)
                     Button { toggle(style) } label: {
-                        Label(Self.display(style), systemImage: isOn ? "checkmark" : "")
+                        Label(Self.display(style), systemImage: "checkmark")
                             .labelStyle(ChipLabelStyle(showsIcon: isOn))
                             .foregroundStyle(isOn ? BlockColor.accent : BlockColor.ink)
                             .padding(.horizontal, 14)

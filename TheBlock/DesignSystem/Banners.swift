@@ -56,6 +56,18 @@ struct NoticeBanner: View {
     }
 }
 
+/// What a pull to refresh says when it fails. Hidden while offline, because the offline banner already says so.
+struct RefreshFailedNotice: View {
+    @Binding var isShown: Bool
+    let isOnline: Bool
+
+    var body: some View {
+        if isShown, isOnline {
+            NoticeBanner(text: "Couldn't refresh. Showing the last loaded auctions.") { isShown = false }
+        }
+    }
+}
+
 extension View {
     /// Puts the offline banner at the top while `isOnline` is false.
     func offlineBanner(isOnline: Bool) -> some View {

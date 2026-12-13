@@ -67,11 +67,16 @@ struct LedgerStore: Sendable {
         let loaded: Loaded = startEmpty ? .missing : load(now: now)
         switch loaded {
         case .ledger(var saved):
+            // A file from before the setting existed has no answer yet: take the saved default.
+            if saved.rivalEnabled == nil {
+                saved.rivalEnabled = rivalEnabled
+                return Opening(ledger: saved, needsSave: true, savingEnabled: true, notice: nil)
+            }
             guard saved.rivalEnabled != rivalEnabled else {
                 return Opening(ledger: saved, needsSave: false, savingEnabled: true, notice: nil)
             }
             guard saved.actions.isEmpty else {
-                Self.log.notice("Kept the saved rival setting (\(saved.rivalEnabled)): the saved bids were made with it.")
+                Self.log.notice("Kept the saved rival setting (\(saved.rivalIsOn)): the saved bids were made with it.")
                 return Opening(ledger: saved, needsSave: false, savingEnabled: true, notice: nil)
             }
             saved.rivalEnabled = rivalEnabled
