@@ -19,6 +19,8 @@ struct InventoryView: View {
     @State private var prefetcher = Prefetcher()
     @State private var refreshFailed = false
     @State private var resultsCache = InventoryResultsCache()
+    /// True for a moment after the first load lands, so the top rows fade in one after another.
+    @State private var justLoaded = false
     @FocusState private var searchFocused: Bool
 
     var body: some View {
@@ -34,6 +36,15 @@ struct InventoryView: View {
                 if online { photoReloadToken += 1 }
             }
             .sheet(isPresented: $showFilters) { filterSheet }
+            .onChange(of: store.loadState) { old, new in
+                guard old == .loading, new == .loaded else { return }
+                justLoaded = true
+            }
+            .task(id: justLoaded) {
+                guard justLoaded else { return }
+                try? await Task.sleep(for: .seconds(1))
+                justLoaded = false
+            }
             .background { findShortcut }
     }
 
@@ -55,20 +66,8 @@ struct InventoryView: View {
     }
 
     private var loadingList: some View {
-        List {
-            ForEach(0..<6, id: \.self) { _ in
-                SkeletonRow(layout: layout, photoSize: layout.photoSize(listWidth: listWidth))
-                    .listRowInsets(layout.rowInsets)
-                    .listRowBackground(BlockColor.surface)
-            }
-        }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .background(BlockColor.background)
-        .scrollDisabled(true)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { listWidth = $0 }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading auctions")
+        InventorySkeleton(layout: layout, photoSize: layout.photoSize(listWidth: listWidth))
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { listWidth = $0 }
     }
 
     private var loadedList: some View {
@@ -131,6 +130,7 @@ struct InventoryView: View {
         let photoSize = layout.photoSize(listWidth: listWidth)
         return ForEach(results.shown) { vehicle in
             LotListRow(mode: mode, vehicle: vehicle, layout: layout, photoSize: photoSize, reloadToken: photoReloadToken)
+                .modifier(LoadedRowFade(row: results.indexByID[vehicle.id] ?? .max, isActive: justLoaded))
                 .onAppear { prefetch(after: vehicle, in: results, size: photoSize) }
         }
     }

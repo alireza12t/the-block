@@ -95,4 +95,26 @@ struct MotionTests {
         #expect(BidCopy.confirmedTitle(for: .bid(amount: 34_500), banner: placed, locale: us) == "Bid placed at $34,500")
         #expect(BidCopy.confirmedTitle(for: .buyNow, banner: placed, locale: us) == "You bought it")
     }
+
+    // MARK: Idea 4, the skeleton
+
+    @Test func theHeadlightSweepsRowsABeatApartAndStops() {
+        // Row 0 starts at once, row 2 waits two beats.
+        #expect(SkeletonTiming.sweepPhase(elapsed: 0, row: 0) == 0)
+        #expect(SkeletonTiming.sweepPhase(elapsed: 0.2, row: 2) == nil)
+        #expect(SkeletonTiming.sweepPhase(elapsed: 0.24, row: 2) == 0)
+        // It crosses in the first two thirds of each pass, then rests.
+        let cycle = Motion.ambientDuration
+        #expect(SkeletonTiming.sweepPhase(elapsed: cycle / 3, row: 0).map { abs($0 - 0.5) < 0.0001 } == true)
+        #expect(SkeletonTiming.sweepPhase(elapsed: cycle * 0.9, row: 0) == nil)
+        // Never past five seconds.
+        #expect(SkeletonTiming.sweepPhase(elapsed: 5, row: 0) == nil)
+    }
+
+    @Test func onlyTheTopRowsFadeIn() {
+        #expect(SkeletonTiming.fadeDelay(row: 0) == 0)
+        #expect(SkeletonTiming.fadeDelay(row: 3).map { abs($0 - 0.12) < 0.0001 } == true)
+        #expect(SkeletonTiming.fadeDelay(row: SkeletonTiming.fadedRows) == nil)
+        #expect(SkeletonTiming.quietPeriod == .milliseconds(300))
+    }
 }
