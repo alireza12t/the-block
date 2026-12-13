@@ -88,16 +88,21 @@ struct LotRowContent: Equatable {
     var priceLabel: String {
         guard state.currentBid != nil else { return "Starting bid" }
         if state.isBought { return "Bought for" }
-        return state.phase.kind == .ended ? "Final bid" : "Current bid"
+        switch state.phase.kind {
+        case .ended: return "Final bid"
+        case .upcoming: return "Highest pre-bid"
+        default: return "Current bid"
+        }
     }
 
     var price: String { AuctionFormat.price(state.currentBid ?? state.startingBid, locale: locale) }
 
     var bids: String {
-        switch state.bidCount {
+        if state.isBought { return DetailCopy.boughtWithBuyNow }
+        let noun = state.phase.kind == .upcoming ? "pre-bid" : "bid"
+        return switch state.bidCount {
         case 0: "No bids yet"
-        case 1: "1 bid"
-        case let count: "\(count) bids"
+        case let count: DetailCopy.plural(count, noun)
         }
     }
 
@@ -145,7 +150,11 @@ struct LotRowContent: Equatable {
     }
 
     /// The board writes "0 bids" in the Compact view.
-    var compactReserveAndBids: String { "\(reserveShort) · \(state.bidCount) \(state.bidCount == 1 ? "bid" : "bids")" }
+    var compactReserveAndBids: String {
+        if state.isBought { return "\(reserveShort) · \(DetailCopy.boughtWithBuyNow)" }
+        let noun = state.phase.kind == .upcoming ? "pre-bid" : "bid"
+        return "\(reserveShort) · \(DetailCopy.plural(state.bidCount, noun))"
+    }
 
     // MARK: VoiceOver
 

@@ -44,6 +44,67 @@ final class SettingsUITests: XCTestCase {
         XCTAssertEqual(openSettingsAndFindRival(in: app).value as? String, "0")
     }
 
+    /// Debug only: "Fail the next request" makes the next bid fail, and Try again then works.
+    @MainActor
+    func testFailTheNextRequestFailsOneBidThenTryAgainWorks() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-networkProfile", "fast", "-rival", "off", "-resetLedger", "-skipOnboarding", "-fixedNow", Self.fixedNow]
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["inventory.list"].waitForExistence(timeout: 10))
+
+        app.buttons["Settings"].firstMatch.tap()
+        let failNext = app.switches["settings.failNext"]
+        if !failNext.waitForExistence(timeout: 3) { app.swipeUp() }
+        XCTAssertTrue(failNext.waitForExistence(timeout: 5))
+        flip(failNext)
+        XCTAssertEqual(failNext.value as? String, "1")
+        app.buttons["Done"].tap()
+
+        app.buttons.matching(NSPredicate(format: "label CONTAINS ', Lot '")).element(boundBy: 0).tap()
+        app.buttons["detail.bid"].tap()
+        app.buttons["bid.confirm"].tap()
+        let failure = app.descendants(matching: .any)["bid.failure"]
+        XCTAssertTrue(failure.waitForExistence(timeout: 10), "The armed request should fail")
+        XCTAssertTrue(failure.label.contains("Couldn't reach the auction"), "Failure reads \(failure.label)")
+
+        // The switch cleared itself, so Try again goes through.
+        app.buttons["bid.confirm"].tap()
+        XCTAssertTrue(app.staticTexts["bid.banner.message"].waitForExistence(timeout: 10))
+    }
+
+    /// Debug only: "Simulate offline" shows the offline banner and pauses bidding, and turning it off restores both.
+    @MainActor
+    func testSimulateOfflinePausesBiddingAndComesBack() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-networkProfile", "fast", "-rival", "off", "-resetLedger", "-skipOnboarding", "-fixedNow", Self.fixedNow]
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["inventory.list"].waitForExistence(timeout: 10))
+
+        app.buttons["Settings"].firstMatch.tap()
+        let offline = app.switches["settings.simulateOffline"]
+        if !offline.waitForExistence(timeout: 3) { app.swipeUp() }
+        XCTAssertTrue(offline.waitForExistence(timeout: 5))
+        flip(offline)
+        XCTAssertEqual(offline.value as? String, "1")
+        app.buttons["Done"].tap()
+
+        app.buttons.matching(NSPredicate(format: "label CONTAINS ', Lot '")).element(boundBy: 0).tap()
+        let reason = app.staticTexts["detail.bar.reason"]
+        XCTAssertTrue(reason.waitForExistence(timeout: 10))
+        XCTAssertEqual(reason.label, "Bidding is paused while you're offline.")
+        XCTAssertFalse(app.buttons["detail.bid"].isEnabled)
+        app.navigationBars.buttons.firstMatch.tap()
+
+        app.buttons["Settings"].firstMatch.tap()
+        if !offline.waitForExistence(timeout: 3) { app.swipeUp() }
+        flip(offline)
+        app.buttons["Done"].tap()
+        app.buttons.matching(NSPredicate(format: "label CONTAINS ', Lot '")).element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["detail.bid"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["detail.bid"].isEnabled)
+        XCTAssertFalse(app.staticTexts["detail.bar.reason"].exists)
+    }
+
     /// Taps the switch itself. A tap in the middle of the row lands on the label, which doesn't flip it.
     @MainActor
     private func flip(_ toggle: XCUIElement) {

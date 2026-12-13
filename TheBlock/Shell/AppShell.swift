@@ -37,6 +37,12 @@ struct AppShell: View {
     @State private var inventoryPath: [Vehicle.ID] = []
     @State private var myBidsPath: [Vehicle.ID] = []
     @State private var showSettings = false
+    /// The inventory's search, filters and Filters sheet, kept here so turning a Pro Max on its side
+    /// (tabs to split view) doesn't wipe them.
+    @State private var inventoryQuery = InventoryQuery(phase: .live)
+    @State private var showFilters = false
+    /// Each open lot's bid sheet and amount, kept here for the same reason.
+    @State private var detailSessions = DetailSessions()
     @State private var confirmingReset = false
 
     private var myBidsBadge: Int { store.outbidCount }
@@ -72,6 +78,10 @@ struct AppShell: View {
         .resetDemoConfirmation(isPresented: $confirmingReset, store: store)
         .focusedSceneValue(\.confirmingReset, $confirmingReset)
         .onChange(of: usesTabs) { _, tabs in carrySelection(toTabs: tabs) }
+        .environment(detailSessions)
+        .onChange(of: inventoryPath) { _, _ in pruneDetailSessions() }
+        .onChange(of: myBidsPath) { _, _ in pruneDetailSessions() }
+        .onChange(of: selectedVehicleID) { _, _ in pruneDetailSessions() }
         #if os(iOS)
         .sheet(isPresented: $showSettings) {
             SettingsView()
@@ -80,10 +90,10 @@ struct AppShell: View {
     }
 
     /// The outbid banner goes inside each screen, under the navigation bar, so it never covers it.
-    @ViewBuilder private var banner: some View {
+    @ViewBuilder private func banner(onScreen lotID: Vehicle.ID?) -> some View {
         let alerts = showsBanner ? outbid.alerts : []
         if !alerts.isEmpty {
-            OutbidBanner(alerts: alerts) {
+            OutbidBanner(alerts: alerts, onScreenLotID: lotID) {
                 outbid.dismissAll()
                 if alerts.count == 1 { open(alerts[0].vehicleID) } else { openMyBids() }
             } dismiss: {
@@ -93,9 +103,10 @@ struct AppShell: View {
         }
     }
 
-    private func withBanner<Content: View>(_ content: Content) -> some View {
+    /// `onScreen` is the lot this screen already shows, so its banner skips the View button.
+    private func withBanner<Content: View>(_ content: Content, onScreen lotID: Vehicle.ID? = nil) -> some View {
         content
-            .safeAreaInset(edge: .top, spacing: 0) { banner }
+            .safeAreaInset(edge: .top, spacing: 0) { banner(onScreen: lotID) }
             .animation(reduceMotion ? nil : .default, value: outbid.alerts.map(\.id))
     }
 
@@ -111,6 +122,13 @@ struct AppShell: View {
         } else {
             selectedVehicleID = (section == .myBids ? myBidsPath.last : inventoryPath.last) ?? selectedVehicleID
         }
+    }
+
+    /// A lot that is no longer open in either list gets a fresh screen next time.
+    private func pruneDetailSessions() {
+        var open = Set(inventoryPath + myBidsPath)
+        if let selectedVehicleID { open.insert(selectedVehicleID) }
+        detailSessions.prune(keeping: open)
     }
 
     private func openMyBids() {
@@ -144,10 +162,10 @@ struct AppShell: View {
         TabView(selection: Binding(get: { section ?? .inventory }, set: { section = $0 })) {
             Tab(ShellSection.inventory.title, systemImage: ShellSection.inventory.symbol, value: ShellSection.inventory) {
                 NavigationStack(path: $inventoryPath) {
-                    withBanner(InventoryView(mode: .push(open: { id in if inventoryPath.last != id { inventoryPath.append(id) } })))
+                    withBanner(InventoryView(mode: .push(open: { id in if inventoryPath.last != id { inventoryPath.append(id) } }), query: $inventoryQuery, showFilters: $showFilters))
                         .toolbar { settingsButton }
                         .navigationDestination(for: Vehicle.ID.self) { id in
-                            withBanner(VehicleDetailHost(vehicle: store.vehicle(withID: id)))
+                            withBanner(VehicleDetailHost(vehicle: store.vehicle(withID: id)), onScreen: id)
                         }
                 }
             }
@@ -159,7 +177,7 @@ struct AppShell: View {
                     ))
                     .toolbar { settingsButton }
                     .navigationDestination(for: Vehicle.ID.self) { id in
-                        withBanner(VehicleDetailHost(vehicle: store.vehicle(withID: id)))
+                        withBanner(VehicleDetailHost(vehicle: store.vehicle(withID: id)), onScreen: id)
                     }
                 }
             }
@@ -192,11 +210,11 @@ struct AppShell: View {
             withBanner(Group {
                 switch section ?? .inventory {
                 case .inventory:
-                    InventoryView(mode: .select($selectedVehicleID))
+                    InventoryView(mode: .select($selectedVehicleID), query: $inventoryQuery, showFilters: $showFilters)
                 case .myBids:
                     MyBidsView(mode: .select($selectedVehicleID), browseInventory: { section = .inventory })
                 }
-            })
+            }, onScreen: selectedVehicleID)
             #if os(iOS)
             .toolbar { settingsButton }
             #endif

@@ -2,7 +2,7 @@ import AuctionKit
 import SwiftUI
 
 /// The frame both sheets share: a title, scrolling content, and a footer that stays in view.
-/// Medium and large on iPhone, a form-sized sheet on iPad and Mac. While a request is on its way
+/// Full height on iPhone, a form-sized sheet on iPad and Mac. While a request is on its way
 /// the sheet can't be swiped or Escaped away.
 struct BidSheetScaffold<Content: View, Footer: View>: View {
     let title: String
@@ -10,8 +10,6 @@ struct BidSheetScaffold<Content: View, Footer: View>: View {
     let isSending: Bool
     @ViewBuilder let content: Content
     @ViewBuilder let footer: Footer
-    @Environment(\.dynamicTypeSize) private var typeSize
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -45,8 +43,8 @@ struct BidSheetScaffold<Content: View, Footer: View>: View {
                 .overlay(alignment: .top) { Divider() }
         }
         .interactiveDismissDisabled(isSending)
-        // At accessibility text sizes half a sheet holds almost nothing, so it opens full height.
-        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+        // Half a sheet cut the rules and the summary on a small phone, so it opens full height.
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         // Solid, not glass: prices and rules must stay readable over the busy screen behind (iOS 26 sheets blur it through).
         .presentationBackground(BlockColor.surface)

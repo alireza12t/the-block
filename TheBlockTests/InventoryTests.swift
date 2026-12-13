@@ -48,7 +48,7 @@ struct InventoryTests {
         #expect(row.condition.hasPrefix("Condition: "))
         #expect(row.condition.contains("of 5)"))
         #expect(row.reserve == "Reserve met: this car will sell")
-        #expect(row.priceLabel == "Current bid" || row.priceLabel == "Final bid")
+        #expect(["Current bid", "Final bid", "Highest pre-bid"].contains(row.priceLabel))
         let label = row.accessibilityLabel(timeText: "12 minutes left")
         #expect(label.contains(row.title))
         #expect(label.contains("kilometres"))
@@ -66,6 +66,40 @@ struct InventoryTests {
         let row = content(for: vehicle, in: store)
         #expect(row.priceLabel == "Starting bid")
         #expect(row.bids == "No bids yet")
+    }
+
+    @Test func anUpcomingLotWithBidsUsesTheDetailScreensPreBidWords() async throws {
+        let store = await loadedStore()
+        let vehicle = try #require(store.vehicles.first { v in
+            let state = store.state(for: v)
+            if case .upcoming = state.phase { return state.bidCount > 0 }
+            return false
+        })
+        let row = content(for: vehicle, in: store)
+        let state = store.state(for: vehicle)
+        #expect(row.priceLabel == DetailCopy.priceLabel(for: state))
+        #expect(row.bids == DetailCopy.plural(state.bidCount, "pre-bid"))
+        #expect(DetailCopy.bidSummary(for: state).hasPrefix(row.bids))
+    }
+
+    @Test func aLotBoughtWithBuyNowNeverSaysNoBidsYet() async throws {
+        let world = StoreWorld()
+        let store = world.makeStore()
+        await store.load()
+        let lot = try #require(store.vehicles.first { v in
+            let state = store.state(for: v)
+            if case .live = state.phase { return state.buyNowAvailable && state.leader != .buyer }
+            return false
+        })
+        _ = await store.buyNow(vehicleID: lot.id)
+        let state = store.state(for: lot)
+        #expect(state.isBought)
+        let row = content(for: lot, in: store)
+        #expect(row.priceLabel == "Bought for")
+        #expect(row.bids == "Bought with Buy now")
+        #expect(row.compactReserveAndBids.hasSuffix("Bought with Buy now"))
+        #expect(row.accessibilityLabel(timeText: nil).contains("Bought with Buy now"))
+        #expect(DetailCopy.bidSummary(for: state) == "Bought with Buy now")
     }
 
     @Test func salvageAndRebuiltTitlesAreWarnedAboutAndCleanOnesAreNot() async throws {

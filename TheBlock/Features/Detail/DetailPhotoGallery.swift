@@ -7,6 +7,8 @@ struct DetailPhotoGallery: View {
     let title: String
     /// Change to load photos again, for example when the connection comes back.
     let reloadToken: Int
+    /// Width over height. Wider than 4:3 keeps the photo short when the screen has little height.
+    var aspectRatio: CGFloat = 4 / 3
 
     @State private var page: Int? = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -41,7 +43,7 @@ struct DetailPhotoGallery: View {
             .overlay { arrows }
             .overlay(alignment: .bottomTrailing) { indicator }
         }
-        .aspectRatio(4 / 3, contentMode: .fit)
+        .aspectRatio(aspectRatio, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .contain)
     }

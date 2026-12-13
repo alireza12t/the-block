@@ -13,9 +13,16 @@ struct VehicleDetailView: View {
 
     @Environment(AuctionStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var presentedSheet: DetailSheet?
-    /// Holds the bid in progress and the result banner, so a result isn't lost if the sheet goes away.
-    @State private var bidFlow = BidFlow(minimumSendingTime: LaunchConfiguration.current.sendingTime)
+    #if os(iOS)
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    #endif
+    @State private var contentWidth: CGFloat = 0
+    /// The bid in progress, the result banner and the open sheet. Held by the shell, so they survive
+    /// the switch between tabs and split view.
+    @Environment(DetailSessions.self) private var sessions
+
+    private var session: DetailSession { sessions.session(for: vehicle.id) }
+    private var bidFlow: BidFlow { session.bidFlow }
 
     var body: some View {
         // Nil until the lots are loaded: show a spinner rather than a lot the store doesn't list yet.
@@ -27,25 +34,21 @@ struct VehicleDetailView: View {
     }
 
     private func content(_ state: LotState) -> some View {
-        ScrollView {
+        @Bindable var session = session
+        return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if !store.isOnline { OfflineBanner().clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)) }
-                DetailPhotoGallery(
-                    urls: vehicle.imageURLs,
-                    title: vehicle.nameWithTrim,
-                    reloadToken: store.isOnline ? 1 : 0
-                )
-                header
-                DetailAuctionCard(vehicle: vehicle, state: state)
+                top(state)
                 DetailConditionSection(vehicle: vehicle)
                 DetailDamageSection(notes: vehicle.damageNotes)
                 DetailSpecsSection(vehicle: vehicle)
                 DetailSellerSection(vehicle: vehicle)
             }
             .padding(16)
-            .frame(maxWidth: 640)
+            .frame(maxWidth: layout == .photoBesideCard ? 960 : 640)
             .frame(maxWidth: .infinity)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
         .background(BlockColor.background)
         #if os(iOS)
         // The big title below the photo says it, so the bar stays empty.
@@ -56,11 +59,11 @@ struct VehicleDetailView: View {
         .navigationTitle(vehicle.nameWithTrim)
         #endif
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let model = BidBarModel.make(state: state, isOnline: store.isOnline, requestInFlight: bidFlow.isSending(vehicleID: vehicle.id, store: store), resultBannerShowing: bidFlow.banner != nil) {
+            if let model = BidBarModel.make(state: state, isOnline: store.isOnline, requestInFlight: bidFlow.isSending(vehicleID: vehicle.id, store: store)) {
                 DetailBidBar(
                     model: model,
-                    onBid: { presentedSheet = .bid },
-                    onBuyNow: { presentedSheet = .buyNow }
+                    onBid: { session.presentedSheet = .bid },
+                    onBuyNow: { session.presentedSheet = .buyNow }
                 )
                 .frame(maxWidth: .infinity)
             }
@@ -76,19 +79,69 @@ struct VehicleDetailView: View {
             }
         }
         .animation(reduceMotion ? nil : .snappy, value: bidFlow.banner)
-        .sheet(item: $presentedSheet) { sheet in
+        .sheet(item: $session.presentedSheet) { sheet in
             switch sheet {
-            case .bid: BidSheet(vehicle: vehicle, flow: bidFlow) { presentedSheet = nil }
-            case .buyNow: BuyNowSheet(vehicle: vehicle, flow: bidFlow) { presentedSheet = nil }
+            case .bid: BidSheet(vehicle: vehicle, flow: bidFlow) { session.presentedSheet = nil }
+            case .buyNow: BuyNowSheet(vehicle: vehicle, flow: bidFlow) { session.presentedSheet = nil }
             }
         }
         .onChange(of: state) { _, new in bidFlow.reconcile(with: new) }
+        .onDisappear {
+            // Gone with a sheet still up means the shell rebuilt this screen: the sheet comes back as it was.
+            if session.presentedSheet != nil { bidFlow.keepSheetStateForReappearance() }
+        }
         .onChange(of: bidFlow.banner) { _, banner in
             if let banner { announce(banner) }
         }
         .sensoryFeedback(trigger: bidFlow.banner) { _, new in
             guard let new else { return nil }
             return new.kind == .success ? .success : .error
+        }
+    }
+
+    // MARK: Landscape on a phone
+
+    private enum TopLayout { case stacked, photoBesideCard, shortPhoto }
+
+    /// A phone on its side has about 260 points of height. A full 4:3 photo would fill all of it, so
+    /// the photo goes beside the title and price when there is width for it, and gets shorter when not.
+    private var layout: TopLayout {
+        #if os(iOS)
+        guard verticalSizeClass == .compact else { return .stacked }
+        return contentWidth >= 560 ? .photoBesideCard : .shortPhoto
+        #else
+        return .stacked
+        #endif
+    }
+
+    private func gallery(aspectRatio: CGFloat = 4 / 3) -> some View {
+        DetailPhotoGallery(
+            urls: vehicle.imageURLs,
+            title: vehicle.nameWithTrim,
+            reloadToken: store.isOnline ? 1 : 0,
+            aspectRatio: aspectRatio
+        )
+    }
+
+    @ViewBuilder private func top(_ state: LotState) -> some View {
+        switch layout {
+        case .stacked:
+            gallery()
+            header()
+            DetailAuctionCard(vehicle: vehicle, state: state)
+        case .shortPhoto:
+            gallery(aspectRatio: 2.4)
+            header()
+            DetailAuctionCard(vehicle: vehicle, state: state)
+        case .photoBesideCard:
+            HStack(alignment: .top, spacing: 16) {
+                gallery().frame(maxWidth: .infinity)
+                VStack(alignment: .leading, spacing: 10) {
+                    header(smaller: true)
+                    DetailAuctionCard(vehicle: vehicle, state: state)
+                }
+                .frame(maxWidth: .infinity)
+            }
         }
     }
 
@@ -101,13 +154,13 @@ struct VehicleDetailView: View {
         }
     }
 
-    private var header: some View {
+    private func header(smaller: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Lot \(vehicle.lot)")
                 .font(.footnote)
                 .foregroundStyle(BlockColor.ink2)
             Text(vehicle.nameWithTrim)
-                .font(.title.bold())
+                .font(smaller ? .title2.bold() : .title.bold())
                 .foregroundStyle(BlockColor.ink)
                 .accessibilityAddTraits(.isHeader)
             Text(DetailCopy.subtitle(of: vehicle))
