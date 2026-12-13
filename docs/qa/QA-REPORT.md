@@ -283,3 +283,192 @@ Not tested. The Mac's screen was locked for the whole session (`CGSSessionScreen
 - Flow 6 and 8 on mini were done once in light only. Flow 8 on the Pro was only checked in Compact. Ended and Upcoming lot detail screens were not opened.
 - A few steps in the first Pro run hit script limits (the dark Compact filter test could not find its chips, and the first mini dark pass was thrown away), not app faults.
 - The machine was under heavy load from other agents for part of the run (the RAM watchdog paused my test runner several times), so timing numbers were not taken.
+
+## Q2 Accessibility
+
+Step Q2 of docs/PLAN-PHASE3.md. Build: main at 2dc61e6, Debug, simulator. This is the part that can be driven and measured on the simulators: the accessibility audit, Dynamic Type, dark mode, and the Bold Text, Increase Contrast, Reduce Motion and Reduce Transparency switches. The VoiceOver walk is not part of this step. The Mac keyboard path was not done (see "Skipped or not covered").
+
+Devices (own simulators, prefix "TheBlock QA A11y"):
+
+| Short name | Device | OS |
+|---|---|---|
+| i17 | iPhone 17 | iOS 26.2 |
+| SE | iPhone SE (3rd gen) | iOS 18.6 |
+| iPad | iPad Pro 13-inch | iOS 26.2 |
+
+How it was run:
+- One new UI test class, `TheBlockUITests/AccessibilityAuditUITests.swift` (iOS only, so the Mac build is untouched). It has 14 tests that walk every screen and call `performAccessibilityAudit()` on each stop (about 60 stops per device): welcome, inventory (Comfortable, Compact, scrolled, Upcoming, Ended, loading, load failed, search with no results), filters sheet and filtered list, detail (live scrolled to the end, upcoming, ended), bid sheet (first detent, large, raised, placing, success, failure), Buy now sheet and result, the outbid banner on the lot, the list and My bids, My bids (empty, Needs attention, Winning, Won, Lost or ended), Settings (top, scrolled, both confirmations), and the offline states.
+- What is not asserted, stated plainly. There is no blanket mask and no screen is skipped, but the test does not fail on these audit reports, because they cannot be judged (each is logged to `issues.jsonl` and counted under "What the audit got wrong"): reports with no frame, `textClipped` (the audit only predicts clipping), contrast that could not be measured, contrast measured under 3.0, and contrast on text in the top or bottom 100 points of a scrolling screen. One system dialog title is in `AuditException.all`. The consequence: real text under 3 to 1 on a screen would not fail the test (Q2-06 is such a case, and the audit never reported it; I found it by eye and measured it from the screenshot).
+- Audit types: everything except `dynamicType` (see below). Every issue is written to `issues.jsonl` with its frame and element. An issue that matches `KnownFinding.all` is an expected failure tied to a Q2 item below. Any issue not covered by the rules above fails the test. Contrast reports are re-measured from a screenshot taken at that moment, because the audit's own frames and numbers were unreliable.
+- Dynamic Type, dark mode and Increase Contrast were set on the simulator with `xcrun simctl ui <udid> content_size`, `appearance` and `increase_contrast`. Bold Text, Reduce Motion and Reduce Transparency were set with `xcrun simctl spawn <udid> defaults write com.apple.Accessibility ...` (`EnhancedTextLegibilityEnabled`, `ReduceMotionEnabled`, `EnhancedBackgroundContrastEnabled`). Proof that each setting really applied: every test writes the live `UIAccessibility` flags and the content size category into the run's `issues.jsonl` before it starts. Every run below shows the intended values (AX5 shows `UICTContentSizeCategoryAccessibilityXXXL`, the combined runs show Bold, Reduce Motion, Reduce Transparency and Increase Contrast all `true`).
+- Setup that has to happen at the normal text size (placing the bids for My bids) keeps the app at Large for that launch with a launch argument and then goes back to the setting under test.
+- Launch arguments, for most tests: `-skipOnboarding -networkProfile fast -rival off -fixedNow 2026-12-12T15:00:00Z`. The My bids states use a three stage ledger (bids placed at the fixed time, then the clock moved on twice) so that Needs attention, Winning, Won and Lost or ended all hold lots. The outbid banner uses the live clock and lot B-0040, which always gets a rival bid.
+- The run scripts are not committed. The test class lists the environment variables it reads (`A11Y_SHOTS_DIR`, `A11Y_TAG`, `A11Y_AUDIT`, `A11Y_LAUNCH_ARGS`) in its header comment.
+
+What was run (the whole class, 14 tests, in every run):
+
+| Run | Device | Setting | Audit | Looked at by eye |
+|---|---|---|---|---|
+| i17 | iPhone 17 | default (Large) | yes | key screens |
+| i17-xs | iPhone 17 | Extra Small | no | 8 screens, plus My bids in every state |
+| i17-ax3 | iPhone 17 | AX3 (Accessibility Large) | no | 8 screens |
+| i17-ax5 | iPhone 17 | AX5 (Accessibility Extra Extra Extra Large) | no | about 30 of 60 |
+| i17-dark | iPhone 17 | dark | yes | 16 screens |
+| i17-ic | iPhone 17 | Increase Contrast | yes | 8 screens |
+| i17-bold-rm-rt | iPhone 17 | Bold Text, Reduce Motion, Reduce Transparency together | no | 8 screens |
+| se | SE | default | yes | key screens |
+| se-ax5 | SE | AX5 | no | about 25 of 55 |
+| se-all | SE | dark, Increase Contrast, Bold Text, Reduce Motion, Reduce Transparency together | no | 8 screens |
+| pad | iPad | default | yes | key screens |
+| pad-ax5 | iPad | AX5 | no | about 12 of 55 |
+| pad-all | iPad | dark, Increase Contrast, Bold Text, Reduce Motion, Reduce Transparency together | no | 8 screens |
+
+The audit's `dynamicType` check was left out of the audit runs on purpose. Dynamic Type was judged by eye at XS, Large, AX3 and AX5, plus one scripted check (`testTextScalesWithDynamicType`, which measures that the countdown, the bid label, a spec label and the VIN grow by at least 1.6 times from Large to AX5). Reason: the audit type flagged 264 labels in one run, almost all of them standard text styles that do scale.
+
+Final check on the committed test file: the whole class (14 tests, audit on, default size) was run once on each device after the last edit. Result: i17 14 of 14 passed, SE 14 of 14 passed, iPad 14 of 14 passed. Expected failures seen in those runs: i17 Q2-05 (4), Q2-11 (1), Q2-12 (1); SE Q2-11 (1) and one audit timeout (expected failure, that stop was not audited); iPad Q2-05 (17), Q2-11 (3), Q2-12 (1) and one audit timeout. Which Q2-05 reports show varies from run to run, because the audit is not steady. The AX5, XS, AX3, dark, Increase Contrast and combined runs above were made on earlier builds of the same file, with the audit off for the sizes and on for dark and Increase Contrast on i17; the later edits only changed how the test copes (searching on iPad, retries, reasons in comments), not what it checks.
+
+### Pass/fail table
+
+Legend: **P** passed and the screens were looked at. **P\*** passed with the listed problems. **p** ran with no failed step, screens not each reviewed. **-** not run.
+
+| Check | i17 | SE | iPad |
+|---|---|---|---|
+| Audit, default size | P\* Q2-05 Q2-11 Q2-12 | P\* Q2-05 Q2-11 | P\* Q2-05 Q2-11 Q2-12 |
+| Dynamic Type XS | P | - | - |
+| Dynamic Type default | P | P | P |
+| Dynamic Type AX3 | P\* Q2-04 | - | - |
+| AX5, no clipped car names or prices | P | P | P |
+| AX5, buttons reachable and nothing overlapping | P\* Q2-01 Q2-02 Q2-07 Q2-08 Q2-09 | P\* Q2-01 Q2-02 Q2-03 Q2-07 Q2-08 Q2-09 Q2-10 | P\* Q2-01 Q2-02 |
+| Scripted text growth check (Large to AX5) | P | P | P |
+| Dark mode | P\* Q2-06 | p (combined run) Q2-06 | p (combined run) Q2-06 |
+| Increase Contrast | P (audit ran) | p (combined run) | p (combined run) |
+| Bold Text | P | p (combined run) | p (combined run) |
+| Reduce Motion | p, see note | p | p |
+| Reduce Transparency | P | p (combined run) | p (combined run) |
+
+Notes on the table:
+- XS and AX3 were run on i17 only, to keep to one heavy job at a time.
+- AX5, car names and prices: on all three devices every car name and every price wraps onto more lines. None is cut off or shrunk, in the list rows, the detail header, the bid sheet amount and My bids. The text that does get cut off is in Q2-01, Q2-03 and Q2-04.
+- Reduce Motion: a still screenshot cannot show motion. The code was read instead. Every animation and symbol effect in the app (banner slide, price bounce, photo paging, bid amount change, the icon draw-on) is gated on `accessibilityReduceMotion`. The tests ran with it on and nothing failed. I did not record video.
+- Reduce Transparency: the tab bar, the bid bar and the sheets stay readable. The app's own colours do not depend on transparency.
+
+### Problems
+
+Counts: 1 must, 5 should, 6 nice. 12 in total.
+
+**Q2-01 (must). At AX5 the offline banner fills the screen and cannot be closed**
+- Device and setting: SE (iOS 18.6) AX5, worst. i17 AX5 too. Light mode.
+- Steps: Settings, turn on "Simulate offline", close Settings. Look at Inventory. Open a lot.
+- Expected: the banner is a thin strip and the list is still usable.
+- Actual: the banner text ("You're offline. Showing the last loaded auctions. Bidding is paused.") wraps to eight or nine lines at AX5 because the icon takes width. It is pinned at the top and has no close button, so it stays as long as the device is offline. On SE it covers the whole screen under the search field: no lot row can be reached, even after scrolling (my script could not open a lot and gave up). On i17 it covers about four fifths of the screen and the list is a sliver at the bottom. On iPad the banner takes about a quarter of the narrow list column and the list stays usable. On the lot screen of i17 the banner is cut off: its last line is hidden behind the "Bidding is paused while you're offline" card, so "auctions. Bidding is paused." never shows in the banner.
+- Severity: must. Offline is a state the app is built for, and at the biggest text size the person cannot browse the cached list on a small phone.
+- Screenshots: `shots/q2-a11y/se-ax5-offline-list-banner.png`, `shots/q2-a11y/i17-ax5-offline-list-banner.png`, `shots/q2-a11y/i17-ax5-offline-detail-banner-clipped.png`
+
+**Q2-02 (should). At AX5 the "You've been outbid" banner takes most of the screen**
+- Device and setting: SE and i17, AX5, and in a milder form on iPad. On the lot, the list and My bids.
+- Steps: bid on lot B-0040 with Other bidders on, wait 4 to 10 seconds for the rival.
+- Expected: a short note with a way to close it.
+- Actual: the text wraps to seven or more lines, because the warning icon on the left and the close X on the right both keep their width. On i17 the banner is about two thirds of the screen on the lot, about three quarters on My bids. On SE it is almost the whole screen on the lot and only the Bid button peeks out at the bottom. The close X touches the right edge of the screen on SE. It can be closed, so the person is not stuck, which is why this is a should and not a must.
+- Severity: should.
+- Screenshots: `shots/q2-a11y/se-ax5-outbid-banner-on-lot.png`, `shots/q2-a11y/i17-ax5-outbid-banner-on-lot.png`
+
+**Q2-03 (should). On SE at AX5 the "Upcoming 105" menu label is cut off**
+- Device and setting: SE, AX5.
+- Steps: Inventory, switch to Upcoming (at AX5 the Live / Upcoming / Ended control becomes a menu).
+- Expected: the whole label shows.
+- Actual: "Upcoming" and "105" wrap to two lines and the second line ("105") is cut in half by the bottom edge of the header. The menu still works. "Live 30" fits on one line, so the problem only shows for Upcoming and Ended.
+- Severity: should.
+- Screenshot: `shots/q2-a11y/se-ax5-upcoming-label-clipped.png`
+
+**Q2-04 (should). At AX3 the Condition line is cut off in list rows**
+- Device and setting: i17, AX3. Inventory in Comfortable and My bids.
+- Expected: the grade shows, as it does at AX5.
+- Actual: "Condition: Average (3.0 of 5)" shows as "Condition: Average (..." and in My bids "Condition: Below average (2.6 of 5)" as "Condition: Below av...". The grade number is the part that is lost. At AX5 the same line wraps in full, so the one-line limit is only in force at the sizes below AX5.
+- Severity: should. The car name and price are intact, but the grade is real information.
+- Screenshots: `shots/q2-a11y/i17-ax3-condition-truncated.png`, `shots/q2-a11y/i17-ax3-mybids-condition-truncated.png`
+
+**Q2-05 (should). Secondary text is about 3.3 to 1 on white**
+- Device and setting: SE and iPad in every run, i17 in one of its two default runs (the audit's reports are not steady from run to run), default size, light. Settings sheet (the grey lines under Realistic, Fast, Unreliable and Instant) and the iPad's empty detail pane ("Pick a lot from the list to see its photos, condition and bid."). Measured 3.35 on Settings and 3.23 on the iPad pane. The audit reports them as contrast failures, and the pixels agree.
+- Cause: the system secondary label colour on a white card. With Increase Contrast on (i17 run), the audit did not report them.
+- Expected: 4.5 to 1 for small text.
+- Severity: should. These are explanations of options, so they are meant to be read.
+- Screenshot: `shots/q2-a11y/pad-settings-secondary-text.png`
+
+**Q2-06 (should). In dark mode the "Show results" button has white text on light blue, about 2.6 to 1**
+- Device and setting: i17 dark, SE and iPad (combined run with dark on). Filters sheet.
+- Actual: the filled button is light blue (RGB 90, 162, 255) with white text. The other filled buttons in dark mode (Continue, Retry, Browse inventory, Bid, Place bid, Buy now) use dark text on the same blue. The audit did not report it. I measured it from the screenshot. It stays the same with Increase Contrast on.
+- Severity: should. It is the main button of the sheet, but the label is large and bold.
+- Screenshot: `shots/q2-a11y/i17-dark-filters-show-results.png`
+
+**Q2-07 (nice). At AX5 the success banner is a third to half of the screen**
+- Device and setting: i17 (about a third), SE (more than half), AX5. "Bid placed. You're winning at $7,500." and the Buy now one.
+- Actual: the text wraps to six or seven lines. It goes away by itself and the X closes it.
+- Severity: nice.
+- Screenshots: `shots/q2-a11y/se-ax5-success-banner.png`, `shots/q2-a11y/i17-ax5-success-banner.png`
+
+**Q2-08 (nice). The Bid button on the lot and in the bid sheet stops growing at AX1**
+- Device and setting: all, AX3 and AX5.
+- Actual: the text around the button is at AX5 and the "Bid $7,500" and "Place bid" buttons stay at the first accessibility size. They are still easy to read and tap (full width, with the label at a large size). It reads as a mismatch rather than a failure, and the code does this on purpose (capped to keep the bar from taking the screen).
+- Severity: nice. A design call.
+- Screenshot: `shots/q2-a11y/i17-ax5-bid-bar-stays-small.png`
+
+**Q2-09 (nice). Welcome at AX5 breaks "Comfortable" in two and the card sits under the Continue button**
+- Device and setting: SE and i17, AX5.
+- Actual: "Comfort-able" is hyphenated across two lines, and the Comfortable card is partly behind the pinned Continue button. The Compact card is reached by scrolling.
+- Severity: nice.
+- Screenshot: `shots/q2-a11y/se-ax5-welcome.png`
+
+**Q2-10 (nice). On SE at AX5 the "Browse inventory" button on the empty My bids screen sits half under the tab bar**
+- Device and setting: SE, AX5. My bids with no bids.
+- Actual: the button can be tapped (the test finds it tappable without scrolling), but its second line is behind the tab bar until the screen is scrolled. The "Retry" button on "Couldn't load auctions" is below the screen on SE at AX5 and one scroll brings it up.
+- Severity: nice.
+- Screenshot: `shots/q2-a11y/se-ax5-mybids-empty-button-under-tab-bar.png`
+
+**Q2-11 (nice). The selected filter chip text is 4.4 to 1**
+- Device and setting: all three, default size. A selected chip ("Sedan", "Clean title") has white text on the accent blue. The audit reports it as "nearly passed" and the pixels give 4.38 to 1 for 14 point text. The limit is 4.5.
+- Severity: nice. A slightly darker blue fixes it.
+- Screenshot: `shots/q2-a11y/pad-selected-chip-contrast.png`
+
+**Q2-12 (nice). The search field's clear button is 20 by 20 points**
+- Device and setting: all three, default size. Reported by the audit as a hit region that is too small.
+- Cause: it is the system search field's own clear button, so the app cannot change it directly.
+- Severity: nice.
+- Screenshot: `shots/q2-a11y/i17-search-clear-button.png`
+
+
+### What the audit got wrong
+
+The audit is useful here but its reports needed sorting. On the final default-size runs (i17, SE, iPad) it reported 1,181 issues. What happened to them:
+- Reports with no element and a zero-size frame: 702. They cannot be located, measured or fixed. Most are `contrast` reports on text that scrolls under the navigation or tab bar blur and `elementDetection` reports ("text that should be represented using the accessibility..."). The `elementDetection` ones appear on the detail screen from the Condition card on, and on the two Settings confirmations (system alerts). The most likely source on the detail screen is the condition grade ring ("3.0 of 5"): its text is hidden from accessibility on purpose and the same words are in the row's label ("Condition grade: 3.0 of 5. ..."). I could not confirm that. It goes to the VoiceOver walk as something to listen for.
+- `textClipped`: 223 reports. The audit's message is "may be clipped at larger Dynamic Type sizes", so it is a prediction, and it counts text that shrinks with `minimumScaleFactor` or wraps as clipped. These are logged and not asserted. Whether text is really cut off is judged from the AX5 walk by eye. At AX5 the countdown, badges, bid amount, empty state text and VIN wrap or fit on i17, SE and iPad. What was really cut off is in Q2-01, Q2-03 and Q2-04.
+- `contrast` reports measured under 3.0, or on text in the top or bottom 100 points of a scrolling screen. There the audit's frame is stale or the text sits under the bar blur, and the same text measured fine where it showed in the middle of the screen. Measured ratios between 3.0 and 4.5 in the middle of the screen are real and are in the problems list.
+- A disabled control (the Reset button in the filters sheet when nothing is set) measures about 2:1. Disabled controls are not held to the contrast rule, so it is not a problem.
+
+### Looked at and fine
+
+- AX5 on i17, SE and iPad: every car name and price wraps and none is cut off or shrunk. Looked at in the list rows, the detail header, the auction card, the bid sheet amount, the Buy now sheet price (i17) and My bids. The detail screen scrolled to the end at AX5 (specs, VIN, Copy VIN and seller on i17; specs and seller on SE) wraps cleanly and nothing overlaps. Screenshots: `shots/q2-a11y/i17-ax5-inventory-pass.png`, `shots/q2-a11y/pad-ax5-inventory-pass.png`, `shots/q2-a11y/i17-ax5-detail-seller-pass.png`.
+- AX5 reachable buttons: the filters sheet (Show results), the Settings rows, the bid sheet (Place bid, Cancel, Try again), the Buy now sheet, Retry on the failed load screen (one scroll on SE), Browse inventory. At AX5 the inventory Filters and Sort move into the toolbar's More menu and the Live / Upcoming / Ended control becomes a menu; both work.
+- Extra Small on i17: every screen fits and reads well, and My bids in every state (Needs attention, Winning, Won, Lost or ended) is correct. Screenshot: `shots/q2-a11y/i17-xs-mybids-pass.png`.
+- The scripted text growth check passes on all three devices: the countdown, the bid label, a spec label and the VIN each grow by more than 1.6 times from Large to AX5.
+- Dark mode (i17, SE and iPad): badges, banners, sheets, the bid bar and the tab bar are readable. Only Q2-06 was found.
+- Increase Contrast (i17 with the audit, SE and iPad in the combined run): nothing new appeared. In the i17 Increase Contrast run the audit did not report the Settings secondary text (it did in the default run on SE and iPad); I did not measure the pixels to confirm that it is darker.
+- Bold Text (all three): text gets heavier and still fits at Large. Nothing cut off. Screenshot: `shots/q2-a11y/i17-bold-reduce-motion-transparency.png`.
+- Reduce Transparency: the tab bar and bid bar stay readable over the photos and the list.
+- Reduce Motion: see the note under the table (code read, tests ran with it on).
+- System dialogs (the two Settings confirmations and the system alert for the rival switch) draw their own text; the dialog title measures 3.25 to 1 on SE in the iOS grey. I did not file that, it is the system's own style.
+- Audit, whole default-size walk: no unexplained issue is left on i17, SE or iPad. What was left is in the problems list or in the section above.
+- The Welcome screen, Compact browsing view, both confirmations in Settings, the offline states, the empty and error states and the loading state were walked at the sizes that were run. Not every one was reached everywhere (see below).
+
+### Skipped or not covered
+
+- Mac keyboard-only path (the 10 core flows): not done. The Mac's screen is locked (`IOConsoleLocked = true` in `ioreg`), so UI automation of a Mac app cannot run. Same limit as in Q1. The macOS build of the UI test target still compiles with the new file because the whole class is inside `#if os(iOS)`.
+- VoiceOver: not in this step. Things to listen for, from this pass: the unlocated `elementDetection` reports on the detail screen (the condition grade ring) and the system `contrast` ones on the secondary text.
+- Reduce Motion: the motion itself was not recorded. Only the code was read and the tests ran with it on.
+- Increase Contrast on SE and iPad, Bold Text, Reduce Motion and Reduce Transparency on SE and iPad, and dark mode on SE and iPad were run as one combined run per device, not one switch at a time. A problem that only appears with one switch would still show up, but I could not tell which switch caused it. None appeared.
+- XS and AX3 were run on i17 only. The audit was not run at AX5, AX3 or XS: the `dynamicType` audit type is too noisy to use (see above) and the other audit types were run at the default size. Landscape was not run.
+- iPad: the two search screens (results for "civic" and "No matches") were not walked. In the filters test the search field did not take keyboard focus on the iPad simulator. Search does work on iPad in the other tests (the outbid test searches for lot B-0040) and those screens show it, so this is a script limit and not an app fault. The filters sheet and the filtered list were walked on iPad.
+- Not reached at AX5 on SE: the Buy now sheet and result (my script could not get a lot row after filtering; I did not find out why, and it is not called an app fault) and the offline detail screen and the offline My bids screen (the offline banner covers the list, Q2-01). Those two were reached on i17 AX5 and the Buy now screens at the default size on all three devices.
+- Dark mode, Increase Contrast and the combined settings were walked on every screen but my eyes were on about 8 to 16 of the 60 stops per run. The rest ran with no failed step and no unexplained audit report where the audit was on.
+- Apple's audit timed out on a few long screens even after retries (in the final full runs: SE inventory-live-comfortable-scrolled and iPad detail-upcoming-scroll1; one stop each). Those stops were not audited in that run and show as expected failures in the test log, not as passes.
+- Text under 3 to 1 would not fail the test (see "How it was run"). Q2-06 was found by eye, not by the audit.
+- Reports from the audit that have no element and no frame cannot be located, so they could not be judged (see "What the audit got wrong").
