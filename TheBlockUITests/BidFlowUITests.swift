@@ -9,12 +9,9 @@ final class BidFlowUITests: XCTestCase {
     /// - Dynamic Type with no element named: the audit gives none for the amount and the rows' containers.
     /// - Dynamic Type on the detail screen's countdown and two badges, which also use text styles.
     /// - Text clipped on single-line numbers that are fully visible: the amount, the time left, the countdown, and two reports on iOS 26 that name no element.
-    /// - Contrast on text that sits under the floating bid bar (the grade number, the reserve lines on a short screen): the audit samples the bar's glass or material, not the page.
+    /// - Contrast on the grade number, its band and the title line ("No reserve"): they sit under the glass bid bar and the audit samples the glass.
     private func audit(_ app: XCUIApplication) throws {
 #if os(iOS)
-        // The bid bar's buttons with room for its glass, where text under it is read against the bar.
-        let barButtons = [app.buttons["detail.bid"], app.buttons["detail.buyNow"]].filter { $0.exists }.map { $0.frame }
-        let barArea = barButtons.dropFirst().reduce(barButtons.first ?? .null) { $0.union($1) }.insetBy(dx: -24, dy: -24)
         try app.performAccessibilityAudit { issue in
             let id = issue.element?.identifier ?? ""
             let label = issue.element?.label ?? ""
@@ -30,11 +27,10 @@ final class BidFlowUITests: XCTestCase {
             case .contrast:
                 // The grade badge's "of 5" and the grade summary sit under the glass bid bar. Ink2 on the page
                 // is about 7:1, but the CI runner's render of the glass trips the audit; a local iOS 26.2 run does not.
-                if #available(iOS 26, *), id == "detail.gradeSummary" || label == "of 5" { return true }
-                if id == "detail.grade" { return true }
-                // Any other text that sits under the bar is read against the bar's glass, not the page.
-                guard let frame = issue.element?.frame else { return false }
-                return !barArea.isNull && frame.intersects(barArea)
+                if #available(iOS 26, *), id == "detail.gradeSummary" || id == "detail.gradeBand" || label == "of 5" { return true }
+                // On a short screen (iPhone SE) the title line below the grade, "No reserve. The highest
+                // bid wins, whatever the price.", also sits under the bar. It names no identifier.
+                return id == "detail.grade" || label == "No reserve" || label.hasPrefix("The highest bid wins")
             default:
                 return false
             }

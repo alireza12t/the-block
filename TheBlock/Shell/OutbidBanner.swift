@@ -127,14 +127,16 @@ struct OutbidBanner: View {
     let alerts: [OutbidAlert]
     /// The lot already on screen next to the banner. Its alert has no View button: it goes nowhere new.
     var onScreenLotID: Vehicle.ID?
+    /// True in the narrow list column of the split view, where the roomy layout would crowd the list.
+    var inNarrowColumn = false
     let view: () -> Void
     let dismiss: () -> Void
 
     @AccessibilityFocusState private var focused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
     #if os(iOS)
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     #endif
-    @State private var width: CGFloat = 0
 
     private var message: String {
         alerts.count == 1 ? alerts[0].message : "Outbid on \(alerts.count) lots."
@@ -144,13 +146,13 @@ struct OutbidBanner: View {
         !(alerts.count == 1 && alerts[0].vehicleID == onScreenLotID)
     }
 
-    /// One line of text and the button beside it when height is short (a phone on its side) or the
-    /// column is narrow (the iPad and Pro Max list column). The full message stays the spoken label.
+    /// One line of text and the button beside it when height is short (a phone on its side) or in the
+    /// split view's narrow list column. A phone held upright has the width for the roomy layout.
     private var isTight: Bool {
         #if os(iOS)
         if verticalSizeClass == .compact { return true }
         #endif
-        return width > 0 && width < 460
+        return inNarrowColumn
     }
 
     var body: some View {
@@ -177,7 +179,6 @@ struct OutbidBanner: View {
         .padding(.leading, 14)
         .background(BlockColor.warnFill)
         .overlay(alignment: .bottom) { BlockColor.warnLine.frame(height: 1.5) }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityFocused($focused)
         .accessibilityIdentifier("outbid.banner")
@@ -207,9 +208,10 @@ struct OutbidBanner: View {
         HStack(spacing: 8) {
             Text(message)
                 .font(.footnote.weight(.semibold))
-                .lineLimit(2)
+                // Two lines at most, until text is enlarged: then it must all show.
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if showsView { viewButton.controlSize(.small).fixedSize() }
+            if showsView { viewButton.frame(minHeight: 44).fixedSize() }
         }
         .padding(.vertical, 2)
     }

@@ -14,28 +14,71 @@ final class DetailSession {
     }
 }
 
-/// The sessions by lot. The app shell owns it. Reading one creates it, so it keeps its own storage
+/// Which lot, opened from which list. The same lot open in Inventory and in My bids is two screens
+/// with two sessions, so a sheet presented in one never shows in the other.
+struct DetailKey: Hashable {
+    let stack: ShellSection
+    let lotID: String
+}
+
+/// Which lots are open and where, in tabs (a path per list) or in split view (one selection).
+/// Pure values, so the moves between the two layouts can be tested.
+struct ShellSelection: Equatable {
+    var section: ShellSection?
+    var selectedID: String?
+    var inventoryPath: [String] = []
+    var myBidsPath: [String] = []
+
+    /// Moves what is open between the two layouts, then empties the layout being left, so a lot
+    /// that was open there can't come back with its old banner and amount after it was deselected.
+    mutating func carry(toTabs tabs: Bool) {
+        if tabs {
+            if let id = selectedID {
+                if section == .myBids {
+                    if myBidsPath.last != id { myBidsPath.append(id) }
+                } else if inventoryPath.last != id {
+                    inventoryPath.append(id)
+                }
+            }
+            selectedID = nil
+        } else {
+            selectedID = (section == .myBids ? myBidsPath.last : inventoryPath.last) ?? selectedID
+            inventoryPath = []
+            myBidsPath = []
+        }
+    }
+
+    /// The screens that are open right now.
+    var openKeys: Set<DetailKey> {
+        var keys = Set(inventoryPath.map { DetailKey(stack: .inventory, lotID: $0) })
+        keys.formUnion(myBidsPath.map { DetailKey(stack: .myBids, lotID: $0) })
+        if let selectedID { keys.insert(DetailKey(stack: section ?? .inventory, lotID: selectedID)) }
+        return keys
+    }
+}
+
+/// The sessions by screen. The app shell owns it. Reading one creates it, so it keeps its own storage
 /// out of observation: creating a session while a view draws must not redraw that view.
 @MainActor @Observable
 final class DetailSessions {
-    @ObservationIgnored private var sessions: [String: DetailSession] = [:]
+    @ObservationIgnored private var sessions: [DetailKey: DetailSession] = [:]
     @ObservationIgnored private let makeFlow: () -> BidFlow
 
     init(makeFlow: @escaping () -> BidFlow = { BidFlow(minimumSendingTime: LaunchConfiguration.current.sendingTime) }) {
         self.makeFlow = makeFlow
     }
 
-    func session(for vehicleID: String) -> DetailSession {
-        if let existing = sessions[vehicleID] { return existing }
+    func session(for key: DetailKey) -> DetailSession {
+        if let existing = sessions[key] { return existing }
         let session = DetailSession(bidFlow: makeFlow())
-        sessions[vehicleID] = session
+        sessions[key] = session
         return session
     }
 
-    /// Forgets the lots that are no longer open anywhere, so reopening one starts a fresh screen.
-    func prune(keeping open: Set<String>) {
+    /// Forgets the screens that are no longer open, so reopening one starts fresh.
+    func prune(keeping open: Set<DetailKey>) {
         sessions = sessions.filter { open.contains($0.key) }
     }
 
-    var openLotIDs: Set<String> { Set(sessions.keys) }
+    var openKeys: Set<DetailKey> { Set(sessions.keys) }
 }
