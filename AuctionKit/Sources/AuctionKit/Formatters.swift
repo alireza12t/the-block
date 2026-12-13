@@ -1,5 +1,17 @@
 import Foundation
 
+extension Vehicle {
+    /// "2018 Hyundai Elantra". The one place a car's name is built, so every screen says it the same way.
+    public var name: String {
+        "\(year.formatted(.number.grouping(.never))) \(make) \(model)"
+    }
+
+    /// "2018 Hyundai Elantra GL", or the plain name when the car has no trim.
+    public var nameWithTrim: String {
+        trim.isEmpty ? name : "\(name) \(trim)"
+    }
+}
+
 /// Canadian provinces and territories, so lists can show "ON" and VoiceOver can say "Ontario".
 public enum Province {
     private static let namesByCode: [String: String] = [

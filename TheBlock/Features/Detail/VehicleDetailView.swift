@@ -32,7 +32,7 @@ struct VehicleDetailView: View {
                 if !store.isOnline { OfflineBanner().clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)) }
                 DetailPhotoGallery(
                     urls: vehicle.imageURLs,
-                    title: DetailCopy.name(of: vehicle),
+                    title: vehicle.nameWithTrim,
                     reloadToken: store.isOnline ? 1 : 0
                 )
                 header
@@ -53,7 +53,7 @@ struct VehicleDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         #else
-        .navigationTitle(DetailCopy.name(of: vehicle))
+        .navigationTitle(vehicle.nameWithTrim)
         #endif
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let model = BidBarModel.make(state: state, isOnline: store.isOnline, requestInFlight: bidFlow.isSending(vehicleID: vehicle.id, store: store), resultBannerShowing: bidFlow.banner != nil) {
@@ -106,7 +106,7 @@ struct VehicleDetailView: View {
             Text("Lot \(vehicle.lot)")
                 .font(.footnote)
                 .foregroundStyle(BlockColor.ink2)
-            Text(DetailCopy.name(of: vehicle))
+            Text(vehicle.nameWithTrim)
                 .font(.title.bold())
                 .foregroundStyle(BlockColor.ink)
                 .accessibilityAddTraits(.isHeader)

@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 public struct Vehicle: Decodable, Sendable, Identifiable, Hashable {
     public let id: String
@@ -82,11 +83,11 @@ public struct Vehicle: Decodable, Sendable, Identifiable, Hashable {
         reservePrice = try c.decodeIfPresent(Int.self, forKey: .reservePrice)
         buyNowPrice = try c.decodeIfPresent(Int.self, forKey: .buyNowPrice)
         let rawImages = try c.decode([String].self, forKey: .imageURLs)
-        imageURLs = try rawImages.map { raw in
-            guard let url = Vehicle.pngURL(from: raw) else {
-                throw DecodingError.dataCorruptedError(
-                    forKey: .imageURLs, in: c, debugDescription: "Bad image URL: \(raw)")
-            }
+        // A photo that isn't a URL is dropped. The car and its other photos still load.
+        let vehicleID = id
+        imageURLs = rawImages.compactMap { raw in
+            let url = Vehicle.pngURL(from: raw)
+            if url == nil { Vehicle.log.warning("Dropped a bad photo URL on vehicle \(vehicleID, privacy: .public): \(raw, privacy: .public)") }
             return url
         }
         sellingDealership = try c.decode(String.self, forKey: .sellingDealership)
@@ -94,6 +95,8 @@ public struct Vehicle: Decodable, Sendable, Identifiable, Hashable {
         currentBid = try c.decodeIfPresent(Int.self, forKey: .currentBid)
         bidCount = try c.decode(Int.self, forKey: .bidCount)
     }
+
+    private static let log = Logger(subsystem: "com.alireza12t.theblock", category: "Vehicle")
 
     public var gradeBand: GradeBand { GradeBand(grade: conditionGrade) }
 

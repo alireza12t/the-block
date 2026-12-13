@@ -64,12 +64,10 @@ struct LotRowContent: Equatable {
 
     // MARK: Words on the row
 
-    var title: String { "\(year) \(vehicle.make) \(vehicle.model) \(vehicle.trim)" }
+    var title: String { vehicle.nameWithTrim }
 
     /// "2016 Jeep Wrangler" for the Compact view.
-    var shortTitle: String { "\(year) \(vehicle.make) \(vehicle.model)" }
-
-    private var year: String { vehicle.year.formatted(.number.grouping(.never)) }
+    var shortTitle: String { vehicle.name }
 
     var kilometres: String { AuctionFormat.kilometres(vehicle.odometerKm, locale: locale) }
     var province: String { Province.shortCode(vehicle.province) }
@@ -86,9 +84,9 @@ struct LotRowContent: Equatable {
         }
     }
 
-    /// "Current bid", or "Opening bid" when nobody has bid. Ended lots say "Final bid".
+    /// "Current bid", or "Starting bid" when nobody has bid. Ended lots say "Final bid".
     var priceLabel: String {
-        guard state.currentBid != nil else { return "Opening bid" }
+        guard state.currentBid != nil else { return "Starting bid" }
         if state.isBought { return "Bought for" }
         return state.phase.kind == .ended ? "Final bid" : "Current bid"
     }

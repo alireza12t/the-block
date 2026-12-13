@@ -147,7 +147,7 @@ struct AppShell: View {
                     withBanner(InventoryView(mode: .push(open: { id in if inventoryPath.last != id { inventoryPath.append(id) } })))
                         .toolbar { settingsButton }
                         .navigationDestination(for: Vehicle.ID.self) { id in
-                            withBanner(DetailPlaceholder(vehicle: store.vehicle(withID: id)))
+                            withBanner(VehicleDetailHost(vehicle: store.vehicle(withID: id)))
                         }
                 }
             }
@@ -159,7 +159,7 @@ struct AppShell: View {
                     ))
                     .toolbar { settingsButton }
                     .navigationDestination(for: Vehicle.ID.self) { id in
-                        withBanner(DetailPlaceholder(vehicle: store.vehicle(withID: id)))
+                        withBanner(VehicleDetailHost(vehicle: store.vehicle(withID: id)))
                     }
                 }
             }
@@ -173,8 +173,6 @@ struct AppShell: View {
             Button("Settings", systemImage: "gearshape") { showSettings = true }
         }
     }
-    #else
-    private var tabView: some View { EmptyView() }
     #endif
 
     // MARK: iPad and Mac
@@ -206,7 +204,7 @@ struct AppShell: View {
             .navigationSplitViewColumnWidth(min: 300, ideal: 380, max: 520)
             #endif
         } detail: {
-            DetailPlaceholder(vehicle: selectedVehicleID.flatMap { store.vehicle(withID: $0) })
+            VehicleDetailHost(vehicle: selectedVehicleID.flatMap { store.vehicle(withID: $0) })
         }
         #if os(macOS)
         .frame(minWidth: 960, minHeight: 600)
@@ -214,6 +212,8 @@ struct AppShell: View {
     }
 }
 
+#if DEBUG
 #Preview {
-    AppShell().environment(AuctionStore.live()).environment(OutbidCenter(store: AuctionStore.live()))
+    AppShell().previewEnvironment()
 }
+#endif

@@ -19,7 +19,7 @@ private let tokens: [String: (light: String, dark: String)] = [
     "UpcomingFill": ("E0E7FF", "27306B"), "OnUpcoming": ("312E81", "DDE3FF"),
     "EndedInk": ("374151", "AEAEB2"), "WarnText": ("92400E", "FBBF24"),
     "WarnFill": ("FFF7ED", "2A1F0A"), "WarnInk": ("7C2D12", "FBBF24"), "WarnLine": ("B45309", "7C5A12"),
-    "ErrorInk": ("B91C1C", "F87171"), "ReserveMet": ("15803D", "4ADE80")
+    "ReserveMet": ("15803D", "4ADE80")
 ]
 
 private func hex(_ name: String, dark: Bool) -> String? {
