@@ -21,7 +21,7 @@ enum ShellSection: String, Hashable, CaseIterable, Identifiable {
     }
 }
 
-/// iPhone: tabs. iPad and Mac: sidebar, list and detail. This is also the one place that takes the
+/// iPhone: tabs. iPad: list and detail, with the Inventory / My bids switch in the list column. Mac: sidebar, list and detail. This is also the one place that takes the
 /// store's events, so an outbid is shown once.
 struct AppShell: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -261,7 +261,10 @@ struct AppShell: View {
             withBanner(detailColumn, onScreen: selectedVehicleID, isShown: listIsHidden)
                 .toolbar {
                     if listIsHidden {
-                        ToolbarItem(placement: .primaryAction) { myBidsShortcut }
+                        ToolbarItemGroup(placement: .primaryAction) {
+                            myBidsShortcut
+                            Button("Settings", systemImage: "gearshape") { showSettings = true }
+                        }
                     }
                 }
         }

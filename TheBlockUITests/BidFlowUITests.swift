@@ -23,7 +23,7 @@ final class BidFlowUITests: XCTestCase {
                 return label == "1 / 6" || label == "ENDING SOON"
             case .textClipped:
                 if issue.element == nil { return true }
-                // The status badge is one line with a small scale-down, so the audit can't prove it won't clip at the biggest sizes.
+                // The audit reports the badge by its visible text, not its identifier. It is one line with a small scale-down, so the audit can't prove it won't clip at the biggest sizes.
                 return id.hasPrefix("bid.amount") || id.hasPrefix("bid.summary") || id == "detail.countdown" || label == "ENDING SOON"
             case .contrast:
                 // The grade badge's "of 5", the grade summary and, on a short screen (iPhone SE), the reserve

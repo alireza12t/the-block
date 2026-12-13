@@ -261,7 +261,7 @@ Before and after shots are in `docs/qa/shots/q1m-fixes/` (before shots are the Q
 
 - Already fixed by PR 14 and PR 13: Q1M-05, Q1M-07 (Filters and Bid sheets open large), Q1M-09, Q1M-10.
 - Fixed here: Q1M-01, 02, 03, 04, 06, 11, 12. On iPad the sidebar is gone: the list column is always open, with an Inventory / My bids switch (and the outbid count) at its top. The Mac keeps the sidebar.
-- Q1M-08: the blue ring is the selection focus ring that XCUITest triggers. The app has no focus effect code. Not seen by hand (no simulator access for tapping).
+- Q1M-08: the blue ring is the selection focus ring that XCUITest triggers. The app has no focus effect code. Not checked by hand: the session could not tap the simulator.
 
 ### The Mac
 
