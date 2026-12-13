@@ -25,9 +25,9 @@ final class BidFlowUITests: XCTestCase {
                 if issue.element == nil { return true }
                 return id.hasPrefix("bid.amount") || id.hasPrefix("bid.summary") || id == "detail.countdown"
             case .contrast:
-                // The "of 5" under the grade number sits in the same badge, under the glass bid bar; the CI
-                // runner's render of the glass trips the audit there, a local run of iOS 26.2 does not.
-                if #available(iOS 26, *) { return id == "detail.grade" || label == "of 5" }
+                // The grade badge's "of 5" and the grade summary sit under the glass bid bar. Ink2 on the page
+                // is about 7:1, but the CI runner's render of the glass trips the audit; a local iOS 26.2 run does not.
+                if #available(iOS 26, *) { return id == "detail.grade" || id == "detail.gradeSummary" || label == "of 5" }
                 return id == "detail.grade"
             default:
                 return false
