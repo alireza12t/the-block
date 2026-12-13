@@ -36,6 +36,40 @@ final class BidFlowUITests: XCTestCase {
 #endif
     }
 
+    /// The accessibility audit on the detail screen and on the bid sheet at its large detent. Kept apart
+    /// from the bid flow so the flow gates on behaviour only. CI runs it as an informational job, because
+    /// the audit's results depend on how the runner renders text and glass.
+    @MainActor
+    func testBidScreensPassAccessibilityAudit() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-skipOnboarding", "-networkProfile", "fast", "-rival", "off", "-resetLedger", "-fixedNow", "2026-12-12T15:00:00Z"]
+        app.launch()
+
+        XCTAssertTrue(app.descendants(matching: .any)["inventory.list"].waitForExistence(timeout: 15))
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS ', Lot '")).element(boundBy: 0)
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+
+        let bidButton = app.buttons["detail.bid"]
+        XCTAssertTrue(bidButton.waitForExistence(timeout: 15), "The detail screen should show the bid bar")
+        try audit(app)
+
+        bidButton.tap()
+        let confirm = app.buttons["bid.confirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "The bid sheet should open")
+        // Open the large detent by swiping the title up, so the audit sees the whole sheet.
+        let conditionRow = app.staticTexts.matching(NSPredicate(format: "identifier == 'bid.summary.label' AND label == 'Condition'")).firstMatch
+        app.staticTexts["Place a bid"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)))
+        XCTAssertTrue(conditionRow.waitForExistence(timeout: 3))
+        let deadline = Date().addingTimeInterval(5)
+        while conditionRow.frame.maxY >= confirm.frame.minY && Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        XCTAssertLessThan(conditionRow.frame.maxY, confirm.frame.minY, "The sheet should open to its large detent")
+        try audit(app)
+    }
+
     @MainActor
     func testPlacingABidShowsPlacingThenWinning() throws {
         let app = XCUIApplication()
@@ -54,14 +88,13 @@ final class BidFlowUITests: XCTestCase {
         let bidButton = app.buttons["detail.bid"]
         XCTAssertTrue(bidButton.waitForExistence(timeout: 15), "The detail screen should show the bid bar")
         XCTAssertTrue(bidButton.isEnabled)
-        try audit(app)
 
         bidButton.tap()
         let confirm = app.buttons["bid.confirm"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), "The bid sheet should open")
         let minimumLabel = confirm.label
         XCTAssertTrue(minimumLabel.hasPrefix("Place bid of"), "Confirm button reads \(minimumLabel)")
-        // Open the large detent by swiping the title up, so the audit sees the whole sheet.
+        // Open the large detent by swiping the title up.
         // The Condition row sits under the footer at the medium detent and is only reachable at large.
         let conditionRow = app.staticTexts.matching(NSPredicate(format: "identifier == 'bid.summary.label' AND label == 'Condition'")).firstMatch
         let title = app.staticTexts["Place a bid"]
@@ -74,7 +107,6 @@ final class BidFlowUITests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         }
         XCTAssertLessThan(conditionRow.frame.maxY, confirm.frame.minY, "The sheet should open to its large detent")
-        try audit(app)
 
         app.buttons["bid.raise"].tap()
         let amountChanged = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", minimumLabel), object: confirm)
