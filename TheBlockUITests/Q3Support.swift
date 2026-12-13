@@ -64,8 +64,9 @@ extension XCUIApplication {
         return buttons.matching(predicate).element(boundBy: 0)
     }
 
+    /// The offline banner by its id: its words now start with the time the connection dropped.
     var offlineBanner: XCUIElement {
-        staticTexts["You're offline. Showing the last loaded auctions. Bidding is paused."].firstMatch
+        descendants(matching: .any)["offline.banner"].firstMatch
     }
 }
 
