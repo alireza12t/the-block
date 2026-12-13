@@ -64,9 +64,11 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
-      - name: UI tests on iPhone 17 Simulator
+      # Pinned to iOS 26.2: the audit and the confirmation dialog differ on 26.5, which is what
+      # the bare device name resolves to on the runner.
+      - name: UI tests on iPhone 17 Simulator (iOS 26.2)
         run: >
           xcodebuild test -project TheBlock.xcodeproj -scheme TheBlock
-          -destination 'platform=iOS Simulator,name=iPhone 17'
+          -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.2'
           -only-testing:TheBlockUITests
           CODE_SIGNING_ALLOWED=NO

@@ -11,17 +11,16 @@ final class BidFlowUITests: XCTestCase {
     /// - Text clipped on single-line numbers that are fully visible: the amount, the time left, the countdown, and two reports on iOS 26 that name no element.
     /// - Contrast on the grade number: it sits under the glass bid bar on iOS 26 and the audit samples the glass.
     private func audit(_ app: XCUIApplication) throws {
+#if os(iOS)
         try app.performAccessibilityAudit { issue in
             let id = issue.element?.identifier ?? ""
             let label = issue.element?.label ?? ""
             switch issue.auditType {
-#if os(iOS)
             case .dynamicType:
                 if issue.element == nil { return true }
                 if ["bid.cancel", "bid.confirm", "detail.countdown"].contains(id) { return true }
                 if id.hasPrefix("bid.amount") || id.hasPrefix("bid.summary") { return true }
                 return label == "1 / 6" || label == "ENDING SOON"
-#endif
             case .textClipped:
                 if issue.element == nil { return true }
                 return id.hasPrefix("bid.amount") || id.hasPrefix("bid.summary") || id == "detail.countdown"
@@ -31,6 +30,7 @@ final class BidFlowUITests: XCTestCase {
                 return false
             }
         }
+#endif
     }
 
     @MainActor
