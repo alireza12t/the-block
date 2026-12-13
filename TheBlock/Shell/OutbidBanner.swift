@@ -13,7 +13,7 @@ struct OutbidAlert: Identifiable, Equatable {
     let message: String
 
     static func make(vehicle: Vehicle, currentBid: Int, anchor: Date = .distantPast, locale: Locale = .current) -> OutbidAlert {
-        let name = "\(vehicle.year.formatted(.number.grouping(.never))) \(vehicle.make) \(vehicle.model)"
+        let name = vehicle.name
         let price = AuctionFormat.price(currentBid, locale: locale)
         return OutbidAlert(vehicleID: vehicle.id, anchor: anchor, message: "You've been outbid on \(name). Current bid \(price).")
     }
@@ -28,7 +28,7 @@ struct OutbidAlert: Identifiable, Equatable {
 /// Spoken, not shown, when a lot the buyer bid on ends.
 enum EndedAnnouncement {
     static func message(vehicle: Vehicle, outcome: EndedOutcome) -> String? {
-        let name = "\(vehicle.year.formatted(.number.grouping(.never))) \(vehicle.make) \(vehicle.model)"
+        let name = vehicle.name
         switch outcome {
         case .won, .wonByBuyNow: return "Auction ended. You won the \(name)."
         case .lostToHigherBid: return "Auction ended. You lost the \(name) to a higher bid."

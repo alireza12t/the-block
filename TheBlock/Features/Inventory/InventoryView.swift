@@ -1,15 +1,9 @@
 import AuctionKit
 import SwiftUI
 
-/// The inventory list. On iPhone a tap calls `open` (the shell pushes the detail); on iPad and Mac
-/// the list is the split view's content column and a tap changes the selection.
+/// The inventory list. `mode` says what a tap does (see `LotListMode`).
 struct InventoryView: View {
-    enum Mode {
-        case push(open: (Vehicle.ID) -> Void)
-        case select(Binding<Vehicle.ID?>)
-    }
-
-    let mode: Mode
+    let mode: LotListMode
 
     @Environment(AuctionStore.self) private var store
     @Environment(\.dynamicTypeSize) private var dynamicType
@@ -116,13 +110,9 @@ struct InventoryView: View {
 
     // MARK: The list
 
-    @ViewBuilder private func list(_ results: InventoryResults) -> some View {
-        switch mode {
-        case .push:
-            List { listContent(results) }.modifier(ListLook(width: $listWidth)).id(query.phase)
-        case .select(let selection):
-            List(selection: selection) { listContent(results) }.modifier(ListLook(width: $listWidth)).id(query.phase)
-        }
+    private func list(_ results: InventoryResults) -> some View {
+        LotList(mode: mode, width: $listWidth, accessibilityID: "inventory.list") { listContent(results) }
+            .id(query.phase)
     }
 
     @ViewBuilder private func listContent(_ results: InventoryResults) -> some View {
@@ -138,26 +128,9 @@ struct InventoryView: View {
     private func rows(_ results: InventoryResults) -> some View {
         let photoSize = layout.photoSize(listWidth: listWidth)
         return ForEach(results.shown) { vehicle in
-            let row = InventoryLotRow(vehicle: vehicle, layout: layout, photoSize: photoSize, reloadToken: photoReloadToken)
-            Group {
-                switch mode {
-                case .push(let open):
-                    Button { open(vehicle.id) } label: { row }.buttonStyle(.plain)
-                case .select:
-                    row
-                }
-            }
-            .listRowInsets(layout.rowInsets)
-            .listRowBackground(rowBackground(for: vehicle.id))
-            .listRowSeparatorTint(BlockColor.hairline)
-            .onAppear { prefetch(after: vehicle, in: results, size: photoSize) }
+            LotListRow(mode: mode, vehicle: vehicle, layout: layout, photoSize: photoSize, reloadToken: photoReloadToken)
+                .onAppear { prefetch(after: vehicle, in: results, size: photoSize) }
         }
-    }
-
-    /// The system highlight sits under the row background, so a selected row gets its own tint.
-    private func rowBackground(for id: Vehicle.ID) -> Color {
-        if case .select(let selection) = mode, selection.wrappedValue == id { return BlockColor.accent.opacity(0.18) }
-        return BlockColor.surface
     }
 
     private func prefetch(after vehicle: Vehicle, in results: InventoryResults, size: CGSize?) {
@@ -199,9 +172,7 @@ struct InventoryView: View {
             if let notice = store.notice {
                 NoticeBanner(text: notice) { store.dismissNotice() }
             }
-            if refreshFailed, store.isOnline {
-                NoticeBanner(text: "Couldn't refresh. Showing the last loaded auctions.") { refreshFailed = false }
-            }
+            RefreshFailedNotice(isShown: $refreshFailed, isOnline: store.isOnline)
             VStack(alignment: .leading, spacing: 8) {
                 segments(results)
                 controls
@@ -337,55 +308,21 @@ struct InventoryView: View {
     }
 }
 
-/// One row. It reads its own lot, so a change to another lot doesn't redraw it.
-private struct InventoryLotRow: View {
-    let vehicle: Vehicle
-    let layout: RowLayout
-    let photoSize: CGSize?
-    let reloadToken: Int
-
-    @Environment(AuctionStore.self) private var store
-
-    var body: some View {
-        LotRow(
-            content: LotRowContent(vehicle: vehicle, state: store.state(for: vehicle)),
-            layout: layout,
-            photoSize: photoSize,
-            reloadToken: reloadToken
-        )
-    }
-}
-
-/// Plain look shared by both list variants, and the width the Comfortable photo is sized from.
-private struct ListLook: ViewModifier {
-    @Binding var width: CGFloat
-
-    func body(content: Content) -> some View {
-        content
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .background(BlockColor.background)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-            .accessibilityIdentifier("inventory.list")
-    }
-}
-
 /// Remembers which photos were already asked for, so scrolling doesn't start the same loads again.
 /// A photo that failed is forgotten, so the next row appearing asks for it again.
 @MainActor
 final class Prefetcher {
-    private var requested: Set<String> = []
+    private var requested: Set<ImagePipeline.Key> = []
 
     func prefetch(_ urls: [URL], size: PixelSize) {
-        let fresh = urls.map { (key: "\($0.absoluteString)#\(size.width)x\(size.height)", url: $0) }
-            .filter { requested.insert($0.key).inserted }
+        let fresh = urls.map { ImagePipeline.Key(url: $0, size: size) }.filter { requested.insert($0).inserted }
         guard !fresh.isEmpty else { return }
         Task(priority: .utility) {
-            for item in fresh {
+            for key in fresh {
                 do {
-                    _ = try await ImagePipeline.shared.image(for: item.url, size: size)
+                    _ = try await ImagePipeline.shared.image(for: key.url, size: key.size)
                 } catch {
-                    requested.remove(item.key)
+                    requested.remove(key)
                 }
             }
         }

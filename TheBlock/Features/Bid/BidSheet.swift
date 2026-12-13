@@ -24,7 +24,7 @@ struct BidSheet: View {
 
         BidSheetScaffold(
             title: "Place a bid",
-            subtitle: "\(DetailCopy.name(of: vehicle)) · Lot \(vehicle.lot)",
+            subtitle: "\(vehicle.nameWithTrim) · Lot \(vehicle.lot)",
             isSending: isSending
         ) {
             if let state {

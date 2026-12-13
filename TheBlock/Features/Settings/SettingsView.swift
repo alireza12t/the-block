@@ -46,13 +46,6 @@ extension View {
     }
 }
 
-/// Where Settings saves what the store reads at launch. `-networkProfile` fills the first one for a
-/// launch. The rival setting here is only the default for a fresh ledger: a saved ledger carries its own.
-enum SettingsKey {
-    static let networkProfile = "networkProfile"
-    static let rivalEnabled = "rivalEnabled"
-}
-
 struct SettingsView: View {
     @Environment(AuctionStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -144,9 +137,6 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .onChange(of: store.networkProfile) { _, profile in
-            UserDefaults.standard.set(profile.rawValue, forKey: SettingsKey.networkProfile)
-        }
         .resetDemoConfirmation(isPresented: $confirmingReset, store: store) { restartFailed = true }
         .alert("Couldn't restart", isPresented: $restartFailed) {
             Button("OK", role: .cancel) {}
@@ -161,11 +151,7 @@ struct SettingsView: View {
         ) { rival in
             Button("Restart", role: .destructive) {
                 Task {
-                    if await store.resetDemo(rivalEnabled: rival) {
-                        UserDefaults.standard.set(rival, forKey: SettingsKey.rivalEnabled)
-                    } else {
-                        restartFailed = true
-                    }
+                    if !(await store.resetDemo(rivalEnabled: rival)) { restartFailed = true }
                 }
             }
             Button("Cancel", role: .cancel) {}
@@ -179,6 +165,8 @@ struct SettingsView: View {
     }
 }
 
+#if DEBUG
 #Preview {
-    SettingsView().environment(AuctionStore.live())
+    SettingsView().previewEnvironment()
 }
+#endif

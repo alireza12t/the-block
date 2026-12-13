@@ -34,7 +34,6 @@ struct AuctionStoreTests {
         await store.load()
         #expect(store.loadState == .loaded)
         #expect(store.vehicles.count == 200)
-        #expect(store.unscheduled.isEmpty)
         // Measured in the plan: 30 lots live at the anchor.
         let live = store.vehicles.filter { store.state(for: $0).phase.kind == .live }
         #expect(live.count == 30)

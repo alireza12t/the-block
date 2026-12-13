@@ -44,8 +44,6 @@ final class AuctionStore {
 
     /// Vehicles with a readable start time, in file order. Empty until the first load finishes.
     private(set) var vehicles: [Vehicle] = []
-    /// Vehicles left out of the schedule (bad start time or repeated id).
-    private(set) var unscheduled: [MalformedAuctionStart] = []
     private(set) var loadState: LoadState = .loading
     private(set) var isRefreshing = false
     /// Why the last refresh failed, or nil. The list on screen stays as it was.
@@ -73,11 +71,14 @@ final class AuctionStore {
     private(set) var listPrices = ListValues<Int>()
 
     var networkProfile: NetworkProfile {
-        didSet { conditions.profile = networkProfile }
+        didSet {
+            conditions.profile = networkProfile
+            savedSettings?.networkProfile = networkProfile
+        }
     }
     /// Whether simulated dealers answer the buyer's bids. Saved in the ledger with the bids it
     /// applies to, and changed only through `resetDemo(rivalEnabled:)`.
-    var rivalEnabled: Bool { ledger.rivalEnabled }
+    var rivalEnabled: Bool { ledger.rivalIsOn }
 
     // MARK: Plumbing
 
@@ -87,6 +88,8 @@ final class AuctionStore {
     @ObservationIgnored private let backend: AuctionBackend
     @ObservationIgnored private let service: any AuctionService
     @ObservationIgnored private let conditions: NetworkConditions
+    /// Where the network profile and the rival setting are remembered. Nil: nothing is saved (tests, previews).
+    @ObservationIgnored private let savedSettings: SavedSettings?
     @ObservationIgnored private var schedule = AuctionSchedule(vehicles: [])
     @ObservationIgnored private var vehiclesByID: [String: Vehicle] = [:]
     /// One small observable box per lot. A view that reads a lot through `state(for:)` is redrawn only
@@ -118,12 +121,14 @@ final class AuctionStore {
         networkProfile: NetworkProfile = .realistic,
         rivalEnabled: Bool = true,
         resetLedger: Bool = false,
+        savedSettings: SavedSettings? = nil,
         inventory: @escaping @Sendable () async throws -> [Vehicle] = { try VehicleLoader.loadBundled() },
         ledgerWriter: (@Sendable (BuyerLedger) throws -> Void)? = nil,
         serviceFactory: ((ServiceDependencies) -> any AuctionService)? = nil
     ) {
         self.clock = clock
         self.network = network
+        self.savedSettings = savedSettings
         self.inventory = inventory
         self.networkProfile = networkProfile
         isOnline = network.isOnline
@@ -335,6 +340,7 @@ final class AuctionStore {
             notice = Self.restartFailedMessage
             return false
         }
+        if let rivalEnabled { savedSettings?.rivalEnabled = rivalEnabled }
         now = clock.now
         notice = nil
         events = []
@@ -387,7 +393,6 @@ final class AuctionStore {
         let installed = await backend.install(scheduled, schedule: schedule)
 
         self.schedule = schedule
-        unscheduled = schedule.malformed
         vehicles = scheduled
         vehiclesByID = Dictionary(uniqueKeysWithValues: scheduled.map { ($0.id, $0) })
         vehiclesReplaced = true
@@ -480,16 +485,15 @@ extension AuctionStore {
     /// The app's real store, built from launch arguments.
     static func live(_ configuration: LaunchConfiguration = .current) -> AuctionStore {
         // Launch arguments win for that launch. Otherwise what Settings saved last time.
-        let defaults = UserDefaults.standard
-        let savedProfile = defaults.string(forKey: SettingsKey.networkProfile).flatMap(NetworkProfile.init(rawValue:))
-        let savedRival = defaults.object(forKey: SettingsKey.rivalEnabled) as? Bool
+        let saved = SavedSettings()
         return AuctionStore(
             clock: configuration.fixedNow.map { FixedClock($0) } ?? SystemClock(),
             ledgerStore: LedgerStore(fileURL: LedgerStore.defaultFileURL(fixedClock: configuration.fixedNow != nil)),
             network: NetworkMonitor(),
-            networkProfile: configuration.networkProfile ?? savedProfile ?? .realistic,
-            rivalEnabled: configuration.rivalEnabled ?? savedRival ?? true,
-            resetLedger: configuration.resetLedger
+            networkProfile: configuration.networkProfile ?? saved.networkProfile ?? .realistic,
+            rivalEnabled: configuration.rivalEnabled ?? saved.rivalEnabled ?? true,
+            resetLedger: configuration.resetLedger,
+            savedSettings: saved
         )
     }
 }

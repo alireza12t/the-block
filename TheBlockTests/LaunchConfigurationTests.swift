@@ -12,13 +12,12 @@ struct LaunchConfigurationTests {
         #expect(config.fixedNow == nil)
         #expect(!config.resetLedger)
         #expect(!config.skipOnboarding)
-        #expect(config.browsingView == nil)
     }
 
     @Test func readsEveryArgument() throws {
         let config = LaunchConfiguration(arguments: [
             "TheBlock", "-networkProfile", "unreliable", "-rival", "off", "-resetLedger",
-            "-fixedNow", "2026-04-03T16:57:00Z", "-skipOnboarding", "-resetWelcome", "-resetSettings", "-browsingView", "compact",
+            "-fixedNow", "2026-04-03T16:57:00Z", "-skipOnboarding", "-resetWelcome", "-resetSettings",
         ])
         #expect(config.networkProfile == .unreliable)
         #expect(config.rivalEnabled == false)
@@ -27,7 +26,6 @@ struct LaunchConfigurationTests {
         #expect(config.skipOnboarding)
         #expect(config.resetWelcome)
         #expect(config.resetSettings)
-        #expect(config.browsingView == .compact)
     }
 
     @Test(arguments: ["instant", "fast", "realistic", "unreliable"])
@@ -40,7 +38,7 @@ struct LaunchConfigurationTests {
     }
 
     @Test func unreadableValuesCountAsNotGiven() {
-        let config = LaunchConfiguration(arguments: ["-networkProfile", "turbo", "-rival", "maybe", "-fixedNow", "yesterday", "-browsingView", "tiny"])
+        let config = LaunchConfiguration(arguments: ["-networkProfile", "turbo", "-rival", "maybe", "-fixedNow", "yesterday"])
         #expect(config == LaunchConfiguration())
     }
 

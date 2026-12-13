@@ -42,18 +42,38 @@ struct BuyerLedgerTests {
         var ledger = BuyerLedger(anchor: anchor, rivalEnabled: false)
         ledger.append(.bid(vehicleID: "a", amount: 20_100, at: anchor))
         ledger.append(.buyNow(vehicleID: "a", at: anchor.addingTimeInterval(5.5)))
-        let golden = #"{"actions":[{"bid":{"amount":20100,"at":800000000,"vehicleID":"a"}},{"buyNow":{"at":800000005.5,"vehicleID":"a"}}],"anchor":800000000,"rivalEnabled":false}"#
+        let golden = #"{"actions":[{"bid":{"amount":20100,"at":800000000,"vehicleID":"a"}},{"buyNow":{"at":800000005.5,"vehicleID":"a"}}],"anchor":800000000,"rivalEnabled":false,"schemaVersion":1}"#
         let encoded = try BuyerLedger.jsonEncoder.encode(ledger)
         #expect(String(decoding: encoded, as: UTF8.self) == golden)
         #expect(try BuyerLedger.jsonDecoder.decode(BuyerLedger.self, from: Data(golden.utf8)) == ledger)
     }
 
-    /// A ledger saved before `rivalEnabled` was added still reads, with the rival on as it was then.
-    @Test func olderFilesReadWithTheRivalOn() throws {
+    /// A file saved before `rivalEnabled` and `schemaVersion` existed still reads. The rival setting
+    /// stays unset for the opener to fill in, and the rival counts as on until then.
+    @Test func olderFilesReadWithTheRivalSettingUnset() throws {
         let anchor = Date(timeIntervalSinceReferenceDate: 800_000_000)
         let old = #"{"actions":[{"bid":{"amount":20100,"at":800000000,"vehicleID":"a"}}],"anchor":800000000}"#
         let decoded = try BuyerLedger.jsonDecoder.decode(BuyerLedger.self, from: Data(old.utf8))
-        #expect(decoded == BuyerLedger(anchor: anchor, actions: [.bid(vehicleID: "a", amount: 20_100, at: anchor)], rivalEnabled: true))
+        #expect(decoded == BuyerLedger(anchor: anchor, actions: [.bid(vehicleID: "a", amount: 20_100, at: anchor)], rivalEnabled: nil))
+        #expect(decoded.rivalEnabled == nil)
+        #expect(decoded.rivalIsOn)
+        #expect(decoded.schemaVersion == 1)
+    }
+
+    @Test func aNewerSchemaVersionIsRefused() {
+        let newer = #"{"actions":[],"anchor":800000000,"schemaVersion":\#(BuyerLedger.currentSchemaVersion + 1)}"#
+        #expect(throws: DecodingError.self) { try BuyerLedger.jsonDecoder.decode(BuyerLedger.self, from: Data(newer.utf8)) }
+    }
+
+    @Test func newFilesCarryTheCurrentSchemaVersion() throws {
+        let encoded = try BuyerLedger.jsonEncoder.encode(BuyerLedger(anchor: Date(timeIntervalSinceReferenceDate: 800_000_000)))
+        #expect(String(decoding: encoded, as: UTF8.self).contains(#""schemaVersion":\#(BuyerLedger.currentSchemaVersion)"#))
+    }
+
+    @Test func aFileWithoutARivalSettingEncodesWithoutOne() throws {
+        let anchor = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        let encoded = try BuyerLedger.jsonEncoder.encode(BuyerLedger(anchor: anchor, rivalEnabled: nil))
+        #expect(String(decoding: encoded, as: UTF8.self) == #"{"actions":[],"anchor":800000000,"schemaVersion":1}"#)
     }
 
     @Test func datesKeepSubMillisecondPrecision() throws {
