@@ -20,7 +20,7 @@ final class SettingsUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["inventory.list"].waitForExistence(timeout: 10))
 
-        let rival = openSettingsAndFindRival(in: app)
+        let rival = openSettings(andScrollTo: "settings.rival", in: app)
         XCTAssertEqual(rival.value as? String, "1")
 
         flip(rival)
@@ -41,7 +41,7 @@ final class SettingsUITests: XCTestCase {
         app.launchArguments = ["-networkProfile", "instant", "-skipOnboarding", "-fixedNow", Self.fixedNow]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["inventory.list"].waitForExistence(timeout: 10))
-        XCTAssertEqual(openSettingsAndFindRival(in: app).value as? String, "0")
+        XCTAssertEqual(openSettings(andScrollTo: "settings.rival", in: app).value as? String, "0")
     }
 
     /// Debug only: "Fail the next request" makes the next bid fail, and Try again then works.
@@ -52,15 +52,12 @@ final class SettingsUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["inventory.list"].waitForExistence(timeout: 10))
 
-        app.buttons["Settings"].firstMatch.tap()
-        let failNext = app.switches["settings.failNext"]
-        if !failNext.waitForExistence(timeout: 3) { app.swipeUp() }
-        XCTAssertTrue(failNext.waitForExistence(timeout: 5))
+        let failNext = openSettings(andScrollTo: "settings.failNext", in: app)
         flip(failNext)
         XCTAssertEqual(failNext.value as? String, "1")
         app.buttons["Done"].tap()
 
-        app.buttons.matching(NSPredicate(format: "label CONTAINS ', Lot '")).element(boundBy: 0).tap()
+        app.firstLotRow.tap()
         app.buttons["detail.bid"].tap()
         app.buttons["bid.confirm"].tap()
         let failure = app.descendants(matching: .any)["bid.failure"]
@@ -80,26 +77,24 @@ final class SettingsUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["inventory.list"].waitForExistence(timeout: 10))
 
-        app.buttons["Settings"].firstMatch.tap()
-        let offline = app.switches["settings.simulateOffline"]
-        if !offline.waitForExistence(timeout: 3) { app.swipeUp() }
-        XCTAssertTrue(offline.waitForExistence(timeout: 5))
+        let offline = openSettings(andScrollTo: "settings.simulateOffline", in: app)
         flip(offline)
         XCTAssertEqual(offline.value as? String, "1")
         app.buttons["Done"].tap()
 
-        app.buttons.matching(NSPredicate(format: "label CONTAINS ', Lot '")).element(boundBy: 0).tap()
+        app.firstLotRow.tap()
         let reason = app.staticTexts["detail.bar.reason"]
         XCTAssertTrue(reason.waitForExistence(timeout: 10))
         XCTAssertEqual(reason.label, "Bidding is paused while you're offline.")
         XCTAssertFalse(app.buttons["detail.bid"].isEnabled)
-        app.navigationBars.buttons.firstMatch.tap()
+        // On iPhone the lot sits on top of the list: go back. On iPad the first nav bar button is the
+        // sidebar toggle, which would hide the list that holds Settings, and the list is already there.
+        if !XCUIApplication.runsOnIPad { app.navigationBars.buttons.firstMatch.tap() }
 
-        app.buttons["Settings"].firstMatch.tap()
-        if !offline.waitForExistence(timeout: 3) { app.swipeUp() }
+        _ = openSettings(andScrollTo: "settings.simulateOffline", in: app)
         flip(offline)
         app.buttons["Done"].tap()
-        app.buttons.matching(NSPredicate(format: "label CONTAINS ', Lot '")).element(boundBy: 0).tap()
+        app.firstLotRow.tap()
         XCTAssertTrue(app.buttons["detail.bid"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["detail.bid"].isEnabled)
         XCTAssertFalse(app.staticTexts["detail.bar.reason"].exists)
@@ -112,13 +107,36 @@ final class SettingsUITests: XCTestCase {
     }
 
     @MainActor
-    private func openSettingsAndFindRival(in app: XCUIApplication) -> XCUIElement {
+    private func openSettings(andScrollTo identifier: String, in app: XCUIApplication) -> XCUIElement {
         app.buttons["Settings"].firstMatch.tap()
-        let rival = app.switches["settings.rival"]
-        if !rival.waitForExistence(timeout: 3) {
-            app.swipeUp()
+        // A switch near the end of the form is not in the hierarchy until it scrolls into view (a tall iPad sheet
+        // cuts the form short too). The form is the collection view that holds the first row, which is listed when the sheet opens;
+        // swiping from the bottom edge of an iPad sheet would not scroll it.
+        let toggle = app.switches[identifier]
+        XCTAssertTrue(app.buttons["settings.browsingView"].firstMatch.waitForExistence(timeout: 5))
+        // Measured once: the first row scrolls out of the hierarchy, so the form can't be looked up again.
+        let formFrame = app.collectionViews.containing(.button, identifier: "settings.browsingView").element.frame
+        let screen = app.frame
+        func drag(from fromY: Double, to toY: Double) {
+            let x = formFrame.midX / screen.width
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: (formFrame.minY + formFrame.height * fromY) / screen.height))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: (formFrame.minY + formFrame.height * toY) / screen.height))
+            start.press(forDuration: 0.05, thenDragTo: end)
         }
-        XCTAssertTrue(rival.waitForExistence(timeout: 5))
-        return rival
+        var swipes = 0
+        // isHittable is true for a switch under a short sheet's bottom edge, where a tap would land outside the
+        // sheet and close it, so scroll until the switch sits in the upper part of the screen.
+        while (!toggle.exists || toggle.frame.midY > app.frame.height * 0.6) && swipes < 5 {
+            drag(from: 0.8, to: 0.2)
+            swipes += 1
+        }
+        // A swipe can leave the switch under the sheet's title bar, where its right edge is the Done button.
+        let titleBar = app.navigationBars["Settings"]
+        if titleBar.exists, toggle.frame.minY < titleBar.frame.maxY + 8 {
+            drag(from: 0.4, to: 0.6)
+        }
+        XCTAssertTrue(toggle.isHittable)
+        XCTAssertGreaterThan(toggle.frame.minY, titleBar.frame.maxY, "The switch is clear of the title bar")
+        return toggle
     }
 }

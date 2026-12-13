@@ -12,7 +12,12 @@ struct VehicleDetailHost: View {
             VehicleDetailView(vehicle: vehicle, stack: stack)
                 .id(DetailKey(stack: stack, lotID: vehicle.id))
         } else {
-            ContentUnavailableView("Select a car", systemImage: "car.side")
+            ContentUnavailableView {
+                Label("Select a car", systemImage: "car.side")
+            } description: {
+                Text("Pick a lot from the list to see its photos, condition and bid.")
+            }
+            .background(BlockColor.background)
         }
     }
 }

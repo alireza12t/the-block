@@ -87,6 +87,9 @@ struct VehicleDetailView: View {
             case .buyNow: BuyNowSheet(vehicle: vehicle, flow: bidFlow) { session.presentedSheet = nil }
             }
         }
+        #if os(macOS)
+        .focusedSceneValue(\.bidOnSelectedLot, canBid(state) ? { session.presentedSheet = .bid } : nil)
+        #endif
         .onChange(of: state) { _, new in bidFlow.reconcile(with: new) }
         .onDisappear {
             // Gone with a sheet still up means the shell rebuilt this screen: the sheet comes back as it was.
@@ -99,6 +102,15 @@ struct VehicleDetailView: View {
             guard let new else { return nil }
             return new.kind == .success ? .success : .error
         }
+    }
+
+    /// Whether the Auction menu's Bid command works: the bid bar has a Bid button and it is on.
+    private func canBid(_ state: LotState) -> Bool {
+        // Another sheet (Buy now) already up: the command must not swap it for the bid sheet.
+        guard session.presentedSheet == nil else { return false }
+        let inFlight = bidFlow.isSending(vehicleID: vehicle.id, store: store)
+        guard let model = BidBarModel.make(state: state, isOnline: store.isOnline, requestInFlight: inFlight) else { return false }
+        return model.showsBid && model.canBid
     }
 
     // MARK: Landscape on a phone

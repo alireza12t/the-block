@@ -255,6 +255,14 @@ Counts: 2 must, 7 should, 3 nice. 12 in total.
 - Device: mini, landscape. The list and detail fill the screen and the sidebar is collapsed, so the badge count cannot be seen without opening it.
 - Screenshot: `mini-f2-selected-comfortable-light-l.png`.
 
+### Fix status (branch fix/qa-ipad)
+
+Before and after shots are in `docs/qa/shots/q1m-fixes/` (before shots are the Q1 ones, taken on the older main).
+
+- Already fixed by PR 14 and PR 13: Q1M-05, Q1M-07 (Filters and Bid sheets open large), Q1M-09, Q1M-10.
+- Fixed here: Q1M-01, 02, 03, 04, 06, 11, 12. On iPad the sidebar is gone: the list column is always open, with an Inventory / My bids switch (and the outbid count) at its top. The Mac keeps the sidebar.
+- Q1M-08: the blue ring is the selection focus ring that XCUITest triggers. The app has no focus effect code. Not checked by hand: the session could not tap the simulator.
+
 ### The Mac
 
 Not tested. The Mac's screen was locked for the whole session (`CGSSessionScreenIsLocked = 1`), so `xcodebuild test` on macOS hung at the start and a launched TheBlock.app had no window to capture. I did not try to get around the lock. Nothing was verified by eye for: the window at 960x600 and full screen, the keyboard-only path (⌘F, arrow keys, Return, Tab to the bid button, ⌘, Settings, the View and Auction menus), light and dark, and the 10 flows. What I did check: the macOS target builds, and the Mac code reads as expected (split view with minimum window 960x600, ⌘F and ⌘R shortcuts, View menu toggles for Comfortable and Compact, Auction menu with Refresh and Reset, a Settings scene). Q1M-10 and Q1M-11 come from that. This needs a re-run on an unlocked Mac.
