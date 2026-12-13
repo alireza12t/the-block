@@ -205,6 +205,7 @@ private struct ReserveBlock: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(BlockColor.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("detail.reserve")
     }
 
     private var symbol: String {

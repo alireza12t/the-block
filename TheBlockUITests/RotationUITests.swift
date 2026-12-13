@@ -33,7 +33,7 @@ final class RotationUITests: XCTestCase {
     @MainActor
     func testBidSheetAndSteppedAmountSurviveRotation() {
         let app = launch()
-        app.buttons.matching(NSPredicate(format: "label CONTAINS ', Lot '")).element(boundBy: 0).tap()
+        app.firstLotRow.tap()
         let bid = app.buttons["detail.bid"]
         XCTAssertTrue(bid.waitForExistence(timeout: 15))
         bid.tap()

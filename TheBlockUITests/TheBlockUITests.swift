@@ -11,10 +11,13 @@ final class TheBlockUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Live, 30 vehicles"].waitForExistence(timeout: 5))
 
         // Tapping the first Live row opens its detail.
-        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS ', Lot '")).element(boundBy: 0)
+        let row = app.firstLotRow
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.tap()
-        XCTAssertTrue(app.navigationBars.buttons["Inventory"].waitForExistence(timeout: 5))
+        // On iPhone the lot opens on top of the list with a back button; on iPad it fills the detail column.
+        if !XCUIApplication.runsOnIPad {
+            XCTAssertTrue(app.navigationBars.buttons["Inventory"].waitForExistence(timeout: 5))
+        }
         // The detail screen has the bid button, and its tab bar is hidden.
         let bid = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Place a bid'")).firstMatch
         XCTAssertTrue(bid.waitForExistence(timeout: 5))

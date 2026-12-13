@@ -21,7 +21,7 @@ enum ShellSection: String, Hashable, CaseIterable, Identifiable {
     }
 }
 
-/// iPhone: tabs. iPad and Mac: sidebar, list and detail. This is also the one place that takes the
+/// iPhone: tabs. iPad: list and detail, with the Inventory / My bids switch in the list column. Mac: sidebar, list and detail. This is also the one place that takes the
 /// store's events, so an outbid is shown once.
 struct AppShell: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -37,6 +37,8 @@ struct AppShell: View {
     @State private var inventoryPath: [Vehicle.ID] = []
     @State private var myBidsPath: [Vehicle.ID] = []
     @State private var showSettings = false
+    /// iPad: the list and the detail both show from the start, whatever the size or turn.
+    @State private var columnVisibility = NavigationSplitViewVisibility.doubleColumn
     /// The inventory's search, filters and Filters sheet, kept here so turning a Pro Max on its side
     /// (tabs to split view) doesn't wipe them.
     @State private var inventoryQuery = InventoryQuery(phase: .live)
@@ -106,9 +108,10 @@ struct AppShell: View {
 
     /// `onScreen` is the lot this screen already shows, so its banner skips the View button.
     /// `inNarrowColumn` is the split view's list column, where the banner uses its one-line form.
-    private func withBanner<Content: View>(_ content: Content, onScreen lotID: Vehicle.ID? = nil, inNarrowColumn: Bool = false) -> some View {
+    /// `isShown` is false for the detail column while the list column (which shows the banner) is open.
+    private func withBanner<Content: View>(_ content: Content, onScreen lotID: Vehicle.ID? = nil, inNarrowColumn: Bool = false, isShown: Bool = true) -> some View {
         content
-            .safeAreaInset(edge: .top, spacing: 0) { banner(onScreen: lotID, inNarrowColumn: inNarrowColumn) }
+            .safeAreaInset(edge: .top, spacing: 0) { if isShown { banner(onScreen: lotID, inNarrowColumn: inNarrowColumn) } }
             .animation(reduceMotion ? nil : .default, value: outbid.alerts.map(\.id))
     }
 
@@ -135,6 +138,10 @@ struct AppShell: View {
 
     private func openMyBids() {
         section = .myBids
+        #if os(iOS)
+        // The list column has to show, or My bids would open on an empty detail with no way in.
+        columnVisibility = .doubleColumn
+        #endif
     }
 
     /// Opens a lot where the buyer is: on top of the current tab on iPhone, in the detail column elsewhere.
@@ -197,6 +204,29 @@ struct AppShell: View {
 
     // MARK: iPad and Mac
 
+    /// The list column: Inventory or My bids, with the outbid banner on top.
+    private var listColumn: some View {
+        withBanner(Group {
+            switch section ?? .inventory {
+            case .inventory:
+                InventoryView(mode: .select($selectedVehicleID), query: $inventoryQuery, showFilters: $showFilters)
+            case .myBids:
+                MyBidsView(mode: .select($selectedVehicleID), browseInventory: { section = .inventory })
+            }
+        }, onScreen: selectedVehicleID, inNarrowColumn: true)
+    }
+
+    private var detailColumn: some View {
+        VehicleDetailHost(vehicle: selectedVehicleID.flatMap { store.vehicle(withID: $0) }, stack: section ?? .inventory)
+    }
+
+    /// A lot from another list must not stay open in the detail column after the switch.
+    private func clearSelectionOnSectionChange() {
+        selectedVehicleID = nil
+    }
+
+    #if os(macOS)
+    /// The Mac keeps the sidebar: sidebar, list and detail.
     private var splitView: some View {
         NavigationSplitView {
             List(ShellSection.allCases, selection: $section) { item in
@@ -205,31 +235,73 @@ struct AppShell: View {
                     .tag(item)
             }
             .navigationTitle("The Block")
-            #if os(macOS)
             .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 260)
-            #endif
         } content: {
-            withBanner(Group {
-                switch section ?? .inventory {
-                case .inventory:
-                    InventoryView(mode: .select($selectedVehicleID), query: $inventoryQuery, showFilters: $showFilters)
-                case .myBids:
-                    MyBidsView(mode: .select($selectedVehicleID), browseInventory: { section = .inventory })
-                }
-            }, onScreen: selectedVehicleID, inNarrowColumn: true)
-            #if os(iOS)
-            .toolbar { settingsButton }
-            #endif
-            #if os(macOS)
-            .navigationSplitViewColumnWidth(min: 300, ideal: 380, max: 520)
-            #endif
+            listColumn
+                .navigationSplitViewColumnWidth(min: 300, ideal: 380, max: 520)
         } detail: {
-            VehicleDetailHost(vehicle: selectedVehicleID.flatMap { store.vehicle(withID: $0) }, stack: section ?? .inventory)
+            detailColumn
         }
-        #if os(macOS)
         .frame(minWidth: 960, minHeight: 600)
-        #endif
+        .onChange(of: section) { _, _ in clearSelectionOnSectionChange() }
     }
+    #else
+    /// The list is open on launch, in every size and turn. The section switch is in the list column's
+    /// bar, so My bids is one tap away and its count is always in view. There is no sidebar to hide it.
+    private var splitView: some View {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
+            listColumn
+                .toolbar {
+                    ToolbarItem(placement: .principal) { sectionPicker }
+                    settingsButton
+                }
+                .navigationSplitViewColumnWidth(min: 340, ideal: 400, max: 460)
+        } detail: {
+            // With the list hidden the detail is all there is, so it carries the banner and the My bids badge.
+            withBanner(detailColumn, onScreen: selectedVehicleID, isShown: listIsHidden)
+                .toolbar {
+                    if listIsHidden {
+                        ToolbarItemGroup(placement: .primaryAction) {
+                            myBidsShortcut
+                            Button("Settings", systemImage: "gearshape") { showSettings = true }
+                        }
+                    }
+                }
+        }
+        .navigationSplitViewStyle(.balanced)
+        .onChange(of: section) { _, _ in clearSelectionOnSectionChange() }
+    }
+
+    private var listIsHidden: Bool { columnVisibility == .detailOnly }
+
+    private var sectionPicker: some View {
+        Picker("Section", selection: Binding(get: { section ?? .inventory }, set: { section = $0 })) {
+            Text(ShellSection.inventory.title).tag(ShellSection.inventory)
+            Text(myBidsBadge > 0 ? "\(ShellSection.myBids.title) \(myBidsBadge)" : ShellSection.myBids.title)
+                .accessibilityLabel(myBidsBadge > 0 ? "My bids, \(myBidsBadge) outbid" : "My bids")
+                .tag(ShellSection.myBids)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .accessibilityIdentifier("shell.sections")
+    }
+
+    /// In the detail column while the list is hidden: one tap to My bids, with the outbid count in its label.
+    private var myBidsShortcut: some View {
+        Button {
+            section = .myBids
+            columnVisibility = .doubleColumn
+        } label: {
+            // Built by hand because a toolbar button drops a Label's title on iPad.
+            HStack(spacing: 6) {
+                Image(systemName: ShellSection.myBids.symbol)
+                Text(myBidsBadge > 0 ? "\(ShellSection.myBids.title) \(myBidsBadge)" : ShellSection.myBids.title)
+            }
+        }
+        .accessibilityLabel(myBidsBadge > 0 ? "My bids, \(myBidsBadge) outbid" : "My bids")
+        .accessibilityIdentifier("shell.myBids")
+    }
+    #endif
 }
 
 #if DEBUG

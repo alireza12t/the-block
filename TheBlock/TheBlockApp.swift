@@ -42,6 +42,7 @@ struct TheBlockApp: App {
 struct AppCommands: Commands {
     let store: AuctionStore
     @FocusedBinding(\.confirmingReset) private var confirmingReset
+    @FocusedValue(\.bidOnSelectedLot) private var bidOnSelectedLot
     @AppStorage(BrowsingView.storageKey) private var browsingView = BrowsingView.comfortable
 
     var body: some Commands {
@@ -52,6 +53,9 @@ struct AppCommands: Commands {
             }
         }
         CommandMenu("Auction") {
+            Button("Bid on Selected Lot") { bidOnSelectedLot?() }
+                .keyboardShortcut("b", modifiers: .command)
+                .disabled(bidOnSelectedLot == nil)
             Button("Refresh") { Task { await store.refresh() } }
                 .keyboardShortcut("r", modifiers: .command)
             Divider()
