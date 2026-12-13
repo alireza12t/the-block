@@ -51,4 +51,39 @@ struct ColorTokenTests {
         #expect(hex(name, dark: false) == expected.light, "\(name) light")
         #expect(hex(name, dark: true) == expected.dark, "\(name) dark")
     }
+
+    // MARK: Contrast (QA Q2-05, Q2-06)
+
+    private func luminance(_ hex: String) -> Double {
+        let value = Int(hex, radix: 16)!
+        func channel(_ shift: Int) -> Double {
+            let c = Double((value >> shift) & 0xFF) / 255
+            return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+    }
+
+    private func contrast(_ a: String, _ b: String) -> Double {
+        let (x, y) = (luminance(a), luminance(b))
+        return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+    }
+
+    /// Secondary text (Settings' network summaries, the iPad's empty detail pane) uses Ink2, which
+    /// reads at 4.5 to 1 or better on the card and the page, light and dark.
+    @Test(arguments: ["Surface", "Background"], [false, true])
+    func secondaryTextReads(on background: String, dark: Bool) throws {
+        let ink = try #require(hex("Ink2", dark: dark))
+        let fill = try #require(hex(background, dark: dark))
+        #expect(contrast(ink, fill) >= 4.5, "Ink2 on \(background), dark: \(dark)")
+    }
+
+    /// Words on a filled accent button ("Show results", Continue, Bid) use OnAccent: 4.5 to 1 or better.
+    @Test(arguments: [false, true])
+    func wordsOnTheAccentRead(dark: Bool) throws {
+        let ink = try #require(hex("OnAccent", dark: dark))
+        let fill = try #require(hex("Accent", dark: dark))
+        #expect(contrast(ink, fill) >= 4.5, "OnAccent on Accent, dark: \(dark)")
+        // White on the dark-mode accent is what Q2-06 found, and it does not pass.
+        if dark { #expect(contrast("FFFFFF", fill) < 3) }
+    }
 }

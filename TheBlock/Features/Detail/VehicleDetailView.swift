@@ -39,10 +39,15 @@ struct VehicleDetailView: View {
 
     private func content(_ state: LotState) -> some View {
         @Bindable var session = session
+        // When the bid bar already says bidding is paused, the offline banner goes under the auction
+        // card, so on a small phone the bar's card never sits on the badge and countdown (QA QM-01).
+        let barSaysPaused = !store.isOnline
+            && BidBarModel.make(state: state, isOnline: false, requestInFlight: false)?.reason == BidCopy.offlineReason
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if !store.isOnline { OfflineBanner(since: store.offlineSince, bidBarSaysPaused: true).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)) }
+                if !store.isOnline, !barSaysPaused { offlineBanner }
                 top(state)
+                if barSaysPaused { offlineBanner }
                 DetailConditionSection(vehicle: vehicle)
                 DetailDamageSection(notes: vehicle.damageNotes)
                 DetailSpecsSection(vehicle: vehicle)
@@ -121,6 +126,11 @@ struct VehicleDetailView: View {
     }
 
     // MARK: Landscape on a phone
+
+    private var offlineBanner: some View {
+        OfflineBanner(since: store.offlineSince, bidBarSaysPaused: true)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
 
     private enum TopLayout { case stacked, photoBesideCard, shortPhoto }
 

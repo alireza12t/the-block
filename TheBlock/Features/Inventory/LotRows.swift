@@ -216,6 +216,9 @@ struct StackedRow: View {
                 Text(content.condition)
                 if let notes = content.damageNotes { Text(notes) }
             }
+            // Wrap instead of cutting off: at AX3 the list sized this block one line short and
+            // "Condition: Average (3.0 of 5)" lost its grade (QA Q2-04).
+            .fixedSize(horizontal: false, vertical: true)
             .foregroundStyle(BlockColor.ink2)
             RollingPrice(label: content.priceLabel, amount: content.priceAmount)
             Text(content.bids)

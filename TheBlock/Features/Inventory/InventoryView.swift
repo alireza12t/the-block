@@ -63,7 +63,7 @@ struct InventoryView: View {
                 error: error,
                 retryDelay: store.autoRetryDelay,
                 failures: store.failedLoads,
-                retriesByItself: !LaunchConfiguration.current.noAutoRetry
+                stoppedTrying: store.stoppedRetryingByItself
             ) {
                 await store.retry()
             }
@@ -269,9 +269,28 @@ struct InventoryView: View {
             }
         }
         .labelsHidden()
-        // Four words in a segment don't fit at the big text sizes, so they become a menu.
+        // Four words in a segment don't fit at the big text sizes, so they become a menu. Its label is
+        // our own, so "Upcoming 105" can wrap and the header grows with it (QA Q2-03).
         if dynamicType.isAccessibilitySize {
-            picker.pickerStyle(.menu)
+            let current = query.phase ?? .live
+            Menu {
+                picker.pickerStyle(.inline)
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("\(current.title) \(results.count(current))")
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .imageScale(.small)
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(BlockColor.accent)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel("\(current.title), \(results.count(current)) vehicles")
+            .accessibilityHint("Auction status")
+            .accessibilityIdentifier("inventory.statusMenu")
         } else {
             picker.pickerStyle(.segmented)
         }

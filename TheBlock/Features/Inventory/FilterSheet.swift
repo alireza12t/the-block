@@ -40,6 +40,8 @@ struct FilterSheet: View {
                 Button { dismiss() } label: {
                     Text("Show results")
                         .font(.headline)
+                        // Dark text on the light dark-mode blue, like the other filled buttons (QA Q2-06).
+                        .foregroundStyle(BlockColor.onAccent)
                         .frame(maxWidth: .infinity, minHeight: 28)
                 }
                 .buttonStyle(.borderedProminent)

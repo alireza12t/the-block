@@ -41,7 +41,7 @@ extension View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Every auction restarts from now and your bids are cleared. This can't be undone.")
+            Text("Every auction restarts from now, your bids are cleared and the simulated network goes back to its default. This can't be undone.")
         }
     }
 }
@@ -95,7 +95,7 @@ struct SettingsView: View {
                     ForEach(NetworkProfile.choices, id: \.self) { profile in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(profile.title)
-                            Text(profile.summary).font(.subheadline).foregroundStyle(.secondary)
+                            Text(profile.summary).font(.subheadline).foregroundStyle(BlockColor.ink2)
                         }
                         .tag(profile)
                     }
@@ -128,7 +128,7 @@ struct SettingsView: View {
             } header: {
                 Text("Demo")
             } footer: {
-                Text("Reset restarts every auction from now and clears your bids. It asks first.")
+                Text("Reset restarts every auction from now, clears your bids and sets the simulated network back to its default. It asks first.")
             }
 
             #if DEBUG

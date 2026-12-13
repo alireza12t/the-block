@@ -14,6 +14,8 @@ public actor SimulatedAuctionService: AuctionService {
     private let isOnline: @Sendable () async -> Bool
     private let takeForcedFailure: @Sendable () async -> Bool
     private var random: any RandomNumberGenerator & Sendable
+    /// True until the first inventory load is through, when `sparesFirstLoad` was asked for.
+    private var sparesNextLoad: Bool
 
     /// - Parameters:
     ///   - inventory: where the vehicles come from (the bundled file in the app).
@@ -22,6 +24,9 @@ public actor SimulatedAuctionService: AuctionService {
     ///   - takeForcedFailure: asked once per bid or Buy now, after its wait. When it says yes (and
     ///     clears itself), that one request fails as unavailable. It never makes a random draw, so
     ///     seeded runs keep their order. Loading the inventory never asks.
+    ///   - sparesFirstLoad: the first inventory load waits as usual but never takes the profile's
+    ///     random failure, so the demo opens on the list. Later loads and every bid fail as usual.
+    ///     Being offline still fails it.
     public init(
         inventory: @escaping @Sendable () async throws -> [Vehicle],
         ledger: any LedgerAccess,
@@ -29,8 +34,10 @@ public actor SimulatedAuctionService: AuctionService {
         profile: @escaping @Sendable () async -> NetworkProfile = { .realistic },
         isOnline: @escaping @Sendable () async -> Bool = { true },
         takeForcedFailure: @escaping @Sendable () async -> Bool = { false },
-        random: any RandomNumberGenerator & Sendable = SystemRandomNumberGenerator()
+        random: any RandomNumberGenerator & Sendable = SystemRandomNumberGenerator(),
+        sparesFirstLoad: Bool = false
     ) {
+        self.sparesNextLoad = sparesFirstLoad
         self.inventory = inventory
         self.ledger = ledger
         self.clock = clock
@@ -41,7 +48,9 @@ public actor SimulatedAuctionService: AuctionService {
     }
 
     public func loadInventory() async throws -> [Vehicle] {
-        try await goThroughNetwork(\.inventory)
+        let spared = sparesNextLoad
+        sparesNextLoad = false
+        try await goThroughNetwork(\.inventory, sparesFailure: spared)
         return try await inventory()
     }
 
@@ -65,7 +74,8 @@ public actor SimulatedAuctionService: AuctionService {
     }
 
     /// The trip to the server: fail at once when offline, wait, then maybe fail.
-    private func goThroughNetwork(_ timing: KeyPath<NetworkProfile, NetworkProfile.Timing>) async throws {
+    /// `sparesFailure` skips only the random failure. The draws still happen, so seeded runs keep their order.
+    private func goThroughNetwork(_ timing: KeyPath<NetworkProfile, NetworkProfile.Timing>, sparesFailure: Bool = false) async throws {
         guard await isOnline() else { throw AuctionServiceError.offline }
         let timing = await profile()[keyPath: timing]
         let delay = timing.delay.lowerBound + unitRandom() * (timing.delay.upperBound - timing.delay.lowerBound)
@@ -76,7 +86,7 @@ public actor SimulatedAuctionService: AuctionService {
         }
         // The connection can drop while the request is on the way.
         guard await isOnline() else { throw AuctionServiceError.offline }
-        if failureRoll < timing.failureRate { throw failure }
+        if !sparesFailure, failureRoll < timing.failureRate { throw failure }
     }
 
     /// A number from 0 up to, not including, 1.

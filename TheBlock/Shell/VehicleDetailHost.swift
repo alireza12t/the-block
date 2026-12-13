@@ -16,6 +16,7 @@ struct VehicleDetailHost: View {
                 Label("Select a car", systemImage: "car.side")
             } description: {
                 Text("Pick a lot from the list to see its photos, condition and bid.")
+                    .foregroundStyle(BlockColor.ink2)
             }
             .background(BlockColor.background)
         }
