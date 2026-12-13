@@ -42,6 +42,8 @@ struct LotListRow: View {
     let layout: RowLayout
     let photoSize: CGSize?
     let reloadToken: Int
+    /// A short tint after the row moved or joined (the inventory's updates pill).
+    var isHighlighted = false
 
     @Environment(AuctionStore.self) private var store
     @Environment(\.lotZoomNamespace) private var zoomNamespace
@@ -71,6 +73,7 @@ struct LotListRow: View {
     /// The system highlight sits under the row background, so a selected row gets its own tint.
     private var background: Color {
         if case .select(let selection) = mode, selection.wrappedValue == vehicle.id { return BlockColor.accent.opacity(0.18) }
+        if isHighlighted { return BlockColor.accent.opacity(0.10) }
         return BlockColor.surface
     }
 }

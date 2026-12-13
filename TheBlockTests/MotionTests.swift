@@ -160,4 +160,40 @@ struct MotionTests {
         #expect(OfflineBanner.text(since: since, short: true) == "\(headline) Bidding is paused.")
         #expect(OfflineBanner.headline(since: nil) == "You're offline.")
     }
+
+    // MARK: Idea 6, the updates pill
+
+    @Test func aShiftCausedByANewRowIsNotAMove() {
+        #expect(HeldOrder<Int>.changeCount(from: ["a", "b", "c"], to: ["a", "b", "c"]) == 0)
+        #expect(HeldOrder<Int>.changeCount(from: ["a", "b", "c"], to: ["n", "a", "b", "c"]) == 1)
+        #expect(HeldOrder<Int>.changeCount(from: ["a", "b", "c"], to: ["a", "c"]) == 1)
+        // One row jumping to the top is one change, not three.
+        #expect(HeldOrder<Int>.changeCount(from: ["a", "b", "c", "d"], to: ["d", "a", "b", "c"]) == 1)
+        // Two rows swapping places is one move in the order.
+        #expect(HeldOrder<Int>.changeCount(from: ["a", "b", "c"], to: ["b", "a", "c"]) == 1)
+        #expect(HeldOrder<Int>.movedOrNew(from: ["a", "b", "c", "d"], to: ["d", "a", "x", "b", "c"]) == ["d", "x"])
+    }
+
+    @Test func theOrderHoldsWhileReadingAndTheBuyersOwnChangesShowAtOnce() {
+        var held = HeldOrder<String>()
+        // The first load shows at once and never waits behind a pill.
+        #expect(held.resolve(latest: ["a", "b", "c"], token: "live", canApply: false) == ["a", "b", "c"])
+        #expect(held.pending == 0)
+        // A lot ends while the buyer is scrolled down: the rows stay, the count says so.
+        #expect(held.resolve(latest: ["b", "c"], token: "live", canApply: false) == ["a", "b", "c"])
+        #expect(held.pending == 1)
+        // Asking again changes nothing.
+        #expect(held.resolve(latest: ["b", "c"], token: "live", canApply: false) == ["a", "b", "c"])
+        #expect(held.pending == 1)
+        // The buyer taps the pill.
+        #expect(held.apply(["c", "b", "n"]) == ["c", "n"])
+        #expect(held.shown == ["c", "b", "n"])
+        #expect(held.pending == 0)
+        // The buyer changes the search: no waiting.
+        #expect(held.resolve(latest: ["z"], token: "live bmw", canApply: false) == ["z"])
+        #expect(held.pending == 0)
+        // Idle at the top: live changes apply on their own.
+        #expect(held.resolve(latest: ["y", "z"], token: "live bmw", canApply: true) == ["y", "z"])
+        #expect(held.pending == 0)
+    }
 }
