@@ -31,6 +31,9 @@ struct InventoryView: View {
     @State private var isScrolling = false
     /// Rows that moved or joined when the buyer showed the waiting updates, tinted for two seconds.
     @State private var highlighted: Set<String> = []
+    /// Counts the times the buyer took the waiting updates. The held order lives in a plain class,
+    /// so this is what redraws the list when nothing moved and only rows left.
+    @State private var appliedUpdates = 0
     @FocusState private var searchFocused: Bool
 
     var body: some View {
@@ -155,6 +158,7 @@ struct InventoryView: View {
                 }
             }
             .animation(Motion.choose(Motion.standard, reduceMotion: reduceMotion), value: heldOrder.order.pending > 0)
+            .animation(Motion.choose(Motion.standard, reduceMotion: reduceMotion), value: appliedUpdates)
     }
 
     @ViewBuilder private func listContent(_ results: InventoryResults, shown: ShownRows) -> some View {
@@ -204,10 +208,14 @@ struct InventoryView: View {
     /// Applies the waiting order. Rows that moved slide to their new place and get a short tint;
     /// with Reduce Motion they re-sort without moving and the tint still shows what changed.
     private func showUpdates() {
-        guard heldOrder.order.pending > 0 else { return }
+        let count = heldOrder.order.pending
+        guard count > 0 else { return }
         let changed = heldOrder.order.apply(results.shown.map(\.id))
-        withAnimation(reduceMotion ? nil : Motion.standard) { highlighted = changed }
-        AccessibilityNotification.Announcement(changed.count == 1 ? "1 lot moved." : "\(changed.count) lots moved.").post()
+        withAnimation(reduceMotion ? nil : Motion.standard) {
+            highlighted = changed
+            appliedUpdates += 1
+        }
+        AccessibilityNotification.Announcement(count == 1 ? "List updated. 1 change." : "List updated. \(count) changes.").post()
     }
 
     // MARK: Results
