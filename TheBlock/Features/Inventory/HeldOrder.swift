@@ -92,10 +92,13 @@ final class HeldOrderBox {
 }
 
 /// "3 updates · Show", floating over the top of the list. A real button with the count in its label.
-/// Glass on iOS and macOS 26, a material before (both turn solid with Reduce Transparency).
+/// Glass on iOS and macOS 26, a material before (both turn solid with Reduce Transparency). With
+/// Increase Contrast it is a solid surface with a 1 pt edge.
 struct UpdatesPill: View {
     let count: Int
     let show: () -> Void
+
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         Button(action: show) {
@@ -109,7 +112,7 @@ struct UpdatesPill: View {
             .foregroundStyle(BlockColor.accent)
             .padding(.horizontal, 16)
             .frame(minHeight: 44)
-            .glassBar()
+            .modifier(PillBackground(isSolid: contrast == .increased))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -117,5 +120,19 @@ struct UpdatesPill: View {
         .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
         .accessibilityLabel(count == 1 ? "1 update waiting. Show it" : "\(count) updates waiting. Show them")
         .accessibilityIdentifier("inventory.updates")
+    }
+}
+
+private struct PillBackground: ViewModifier {
+    let isSolid: Bool
+
+    func body(content: Content) -> some View {
+        if isSolid {
+            content
+                .background(BlockColor.surface, in: Capsule())
+                .overlay { Capsule().strokeBorder(BlockColor.controlBorder, lineWidth: 1) }
+        } else {
+            content.glassBar()
+        }
     }
 }

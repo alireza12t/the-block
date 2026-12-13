@@ -88,7 +88,7 @@ struct RollingPriceText: View {
             .foregroundStyle(BlockColor.ink)
             .minimumScaleFactor(minimumScaleFactor)
             .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(amount)))
-            .animation(reduceMotion ? Motion.quick : .snappy(duration: 0.3), value: amount)
+            .animation(reduceMotion ? Motion.quick : Motion.roll, value: amount)
     }
 }
 

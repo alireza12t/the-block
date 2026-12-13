@@ -150,7 +150,7 @@ struct OutbidBanner: View {
     }
 
     /// At the accessibility sizes: fewer words, no icon, and the buttons on their own line under the
-    /// text, so the text has the whole width and the banner stays a few lines tall (QA Q2-02).
+    /// text, so the text has the whole width and the banner stays a few lines tall.
     private var isBig: Bool { typeSize.isAccessibilitySize && !isTight }
 
     private var shownMessage: String {

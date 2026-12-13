@@ -60,7 +60,7 @@ struct CountdownRing: View {
                     .stroke(BlockColor.warnText, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     // Linear over the second until the next tick, so the ring drains smoothly.
-                    .animation(reduceMotion ? nil : .linear(duration: 1), value: remaining)
+                    .animation(reduceMotion ? nil : Motion.clockStep, value: remaining)
             }
         }
         .padding(lineWidth / 2)

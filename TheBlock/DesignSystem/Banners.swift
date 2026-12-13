@@ -20,9 +20,16 @@ struct OfflineBanner: View {
 
     /// "Offline since 2:14 PM." The lot prices keep counting down on the device, so the banner names
     /// when the server was last reachable, not a price time.
-    static func headline(since: Date?) -> String {
+    static func headline(since: Date?, now: Date = .now, calendar: Calendar = .current) -> String {
         guard let since else { return "You're offline." }
-        return "Offline since \(since.formatted(date: .omitted, time: .shortened))."
+        return "Offline since \(sinceText(since, now: now, calendar: calendar))."
+    }
+
+    /// "2:14 PM" today, "Dec 12, 2:14 PM" on another day.
+    static func sinceText(_ since: Date, now: Date = .now, calendar: Calendar = .current) -> String {
+        calendar.isDate(since, inSameDayAs: now)
+            ? since.formatted(date: .omitted, time: .shortened)
+            : since.formatted(.dateTime.month(.abbreviated).day().hour().minute())
     }
 
     static func text(since: Date?, short: Bool) -> String {
@@ -77,7 +84,7 @@ private struct OfflineStrip: View {
         Button(action: expand) {
             HStack(spacing: 6) {
                 Image(systemName: "wifi.slash").accessibilityHidden(true)
-                Text(since.map { "Offline · \($0.formatted(date: .omitted, time: .shortened))" } ?? "Offline")
+                Text(since.map { "Offline · \(OfflineBanner.sinceText($0))" } ?? "Offline")
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 Spacer(minLength: 0)

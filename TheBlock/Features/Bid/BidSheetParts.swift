@@ -145,7 +145,7 @@ struct BidReasonLine: View {
 }
 
 /// Cancel and the confirm button. The confirm button is the status: it narrows to a spinner and the
-/// amount while sending, shows the result with a check before the sheet closes, and nudges twice when
+/// amount while sending, shows the result with a check before the sheet closes, and shakes once when
 /// the bid comes back refused (with the next valid amount already on it). With Reduce Motion the
 /// words crossfade, nothing narrows or moves, and the haptics stay.
 struct BidConfirmRow: View {
@@ -229,7 +229,7 @@ extension BidConfirmRow {
     }
 }
 
-/// Two small sideways nudges, 4 points each way, when `trigger` changes. Off with Reduce Motion.
+/// One short sideways shake (4 points right, left, right, back) when `trigger` changes. Off with Reduce Motion.
 private struct Nudge<Trigger: Equatable>: ViewModifier {
     let trigger: Trigger
     let isEnabled: Bool
