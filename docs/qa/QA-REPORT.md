@@ -474,3 +474,151 @@ The audit is useful here but its reports needed sorting. On the final default-si
 - Apple's audit timed out on a few long screens even after retries (in the final full runs: SE inventory-live-comfortable-scrolled and iPad detail-upcoming-scroll1; one stop each). Those stops were not audited in that run and show as expected failures in the test log, not as passes.
 - Text under 3 to 1 would not fail the test (see "How it was run"). Q2-06 was found by eye, not by the audit.
 - Reports from the audit that have no element and no frame cannot be located, so they could not be judged (see "What the audit got wrong").
+
+## Q3 Network and edge cases
+
+Step Q3 of docs/PLAN-PHASE3.md. Build: main at e53e83a, Debug, simulator.
+
+Devices (own simulators, prefix "TheBlock QA A11y"):
+
+| Short name | Device | OS |
+|---|---|---|
+| i17 | iPhone 17 | iOS 26.2 (primary) |
+| SE | iPhone SE (3rd gen) | iOS 18.6 (spot checks of the key offline, bid, rival, persistence cases) |
+| iPad | iPad Pro 13-inch | iOS 26.2 (spot checks of offline, Fail next, Reset with a lot open) |
+
+The iPhone 17 simulator with iOS 27.2 is not installed on this Mac (its runtime shows as unavailable), so the primary phone is the iOS 26.2 one.
+
+How it was run:
+- Two UI test classes, both iOS only in practice.
+  - `TheBlockUITests/Q3NetworkUITests.swift`: 4 committed tests (fixed clock, no waiting for a lot to end, no files outside the app). They pass on all three devices, 3 runs each (numbers below).
+  - `TheBlockUITests/Q3ExploreUITests.swift`: the exploration scripts I used for everything else. They are skipped unless the environment variable `Q3_EXPLORE` is set, so they never run in CI. They write screenshots and a notes log to the folder in `Q3_SHOTS_DIR`. Run one with `TEST_RUNNER_Q3_EXPLORE=1 TEST_RUNNER_Q3_SHOTS_DIR=<folder> TEST_RUNNER_Q3_TAG=<device> TEST_RUNNER_Q3_UDID=<udid> TEST_RUNNER_Q3_HOME=$HOME xcodebuild test-without-building ... -only-testing:TheBlockUITests/Q3ExploreUITests/<test>`.
+  - `Q3Support.swift` holds the shared steps (Settings switches, Reset, the file helpers).
+- Real time was needed for the "a lot ends" cases. `-fixedNow` freezes the clock, so no lot ever ends and no rival ever answers. Those cases run on the live clock: after `-resetLedger`, B-0040, A-0026 and D-0008 all end 3 minutes after launch. For Buy now I wrote a ledger file into the simulator's app folder with an anchor 2 hours in the past, so D-0014 (Hyundai Santa Fe, Buy now $25,500) ends 3 minutes after launch. A simulator test runner can write into the app folder; the helper is `Q3Container` in `Q3Support.swift` and only works on a simulator.
+- Long gaps use `-fixedNow` with a different time on each launch and no `-resetLedger`, so the saved ledger is reused. The ledger-file cases write bytes into `ledger-fixedNow.json` before a launch.
+- Network profiles: launch argument `-networkProfile`. Cold launches were timed from the moment `launch()` returned to the list showing.
+- Every screenshot named below was looked at by eye. Screenshots that show a finding are in `docs/qa/shots/q3-network/`.
+
+"Observed" below means I saw it run. "Code-read" means I read the code and did not run it. "Store level" means the case cannot be reached from the screen, and the existing unit tests in `TheBlockTests/AuctionStoreTests.swift` cover it (I read them; I did not add new ones).
+
+### Pass/fail table
+
+Legend: **P** passed and was looked at. **P\*** passed with the listed finding. **NT** not testable here (reason in the notes). **SL** store level only (see above). **-** not run on that device.
+
+| # | Case | i17 | SE | iPad | Notes |
+|---|---|---|---|---|---|
+| 1 | Realistic profile: cold load, bids | P\* Q3-01 | - | - | List shows about 1.3 s after launch. 1 of 6 launches failed to load (10% is the setting). 6 of 6 bids placed, answer in 0.9 to 1.6 s. |
+| 2 | Fast profile | P | - | - | No failures in 4 launches and 3 bids. Answer in 0.9 to 1.0 s (the 0.6 s spinner hold dominates). |
+| 3 | Unreliable profile | P\* Q3-01 | - | - | 3 of 10 launches failed to load, Retry worked each time. 1 of 6 bids failed, Try again worked. Pull to refresh failure shows "Couldn't refresh". |
+| 4 | Offline at launch | NT, SL Q3-03 | NT | NT | No launch argument, and the switch is not remembered. Store test `offlineFirstLoadStillShowsTheBundledLots` covers it. |
+| 5 | Offline: banners, bid paused, My bids, refresh | P | P | P\* Q3-05 | Banner on list, detail and My bids. "Bidding is paused while you're offline." Bid button off. |
+| 6 | Offline mid-bid (connection drops while the bid is on its way) | SL | SL | SL | A request lasts 1.5 s at most and Settings is behind the bid sheet, so it cannot be done from the screen. Store tests `offlineBidFailsAtOnceAndChangesNothing`, `aFailedBidLeavesTheLedgerAlone`. Code-read: the service checks the connection again after its wait. |
+| 7 | Back online: state reconciles | P\* Q3-02 | P | P | Banner goes, Bid button comes back, no queued bids exist (a paused bid is simply refused). Refresh on reconnect: failure is silent (code-read). |
+| 8 | Slow photos, no layout jump | P (partial) | - | - | Caches cleared, cold launch. Row frames identical at 0, 0.4, 1, 2 and 4 s. Photos arrived in under half a second, so a slow load was not seen. |
+| 9 | Failed photos: placeholder, retry | NT Q3-04 | NT | NT | The photos are real placehold.co URLs and I did not cut the Mac's network. Code-read only. |
+| 10 | Reset while a bid is in flight | SL | SL | SL | The sheet cannot be closed while sending (I tried a swipe: it stayed) and Settings is behind it. Store test `aBidInFlightDuringAResetIsRefusedAndNothingIsSaved`. |
+| 11 | Reset with the bid sheet open | NT | NT | NT | Not reachable on iPhone or iPad (Settings sits behind the modal sheet). The Mac has a Reset menu item, not tested (Mac UI automation did not start). |
+| 12 | Reset after an outbid: banner and badge clear | P | P | - | Outbid banner gone, My bids empty. |
+| 13 | Reset with a lot open (winning banner) | - | - | P | Banner gone, Bid button back. |
+| 14 | Re-anchor, partial gap (+5 min, +2 h 30) | P | - | - | Lots end, My bids shows Won, Bought and Lost or ended correctly. |
+| 15 | Re-anchor, full gap (+5 days, then clock back) | P | - | - | "Auctions restarted. Your earlier bids were cleared." and "Auctions restarted." |
+| 16 | Clock moved back 1 hour | P\* Q3-06 | - | - | Bids placed "in the future" are hidden until the clock catches up. |
+| 17 | Lot ends while the bid sheet is open | P | - | - | Sheet shows "This auction has ended. Bids can't be placed.", "Closed", Place bid off, 177 s after launch. |
+| 18 | Lot ends while the Buy now sheet is open | P | - | - | "This auction has ended. Buy now is closed.", confirm off. |
+| 19 | Bid sent in the last second | P | - | - | Tapped at 176.7 s: "The auction ended before your bid arrived. Your bid wasn't placed." Nothing saved. |
+| 20 | Winning lot ends | P | - | - | "You won at $29,000", the "You're winning" banner is gone, My bids shows Won. |
+| 21 | Rival on: B-0040 answers, banner, bid again | P | P | - | Outbid banner 3 to 4 s after the bid is accepted. Current bid $29,100, button "Place a bid of $29,200". |
+| 22 | Rival toggled off then on mid-auction | P | P | - | Dialog asks first, restart clears bids, no outbid in 14 s with it off, On again restarts. No stale banner. |
+| 23 | Fail the next request: bid | P | P | P | Message, Try again works, My bids empty after a failed bid. |
+| 24 | Fail the next request: Buy now | P | P | - | Message "Your purchase wasn't placed.", button reads Try again, second try buys. |
+| 25 | Simulate offline switch | P | P | P | Both directions. |
+| 26 | Both switches together | P | - | - | Armed failure survives the offline time, so the first bid after going online fails. By design (see notes). |
+| 27 | Switches after relaunch | P | - | - | Neither switch is remembered. |
+| 28 | Kill and relaunch after bid and Buy now | P | P | - | Both still in My bids, ledger file matches. |
+| 29 | Kill while "Placing bid..." is held | P | - | - | The accepted bid is saved and shows after relaunch. |
+| 30 | Kill with the request still on its way | P | - | - | Nothing saved, nothing shown, consistent. |
+| 31 | Damaged ledger: garbage, empty, truncated, wrong shape, array, null anchor, text anchor | P | P | - | Moved aside as `ledger-damaged-<time>.json` with identical bytes, notice shown, app runs on a fresh ledger. |
+| 32 | Future-schema ledger (version 2) | P\* Q3-07 | P | - | Moved aside, not crashing. Notice wording only. |
+| 33 | Odd but valid ledgers (unknown lot, negative amount, no rival field, negative version) | P | P | - | Read without a notice. Odd actions are skipped by the replay. |
+| 34 | Unreadable ledger file (permissions 000) | P | - | - | Left alone, notice "couldn't be opened ... won't be saved". |
+
+Committed test runs (`Q3NetworkUITests`, 4 tests, each run 3 times on the final code): i17 12 of 12 passed, SE 12 of 12 passed, iPad 12 of 12 passed. Unit tests (`TheBlockTests`, 181 tests in 16 suites, run on i17): all passed. Earlier runs on SE and iPad failed because of my own test steps (a row that was not on screen, and a different row structure on iPad); they were fixed in the test, not in the app.
+
+### Problems
+
+Counts: 0 must, 1 should, 6 nice. 7 in total.
+
+**Q3-01 (should). A first-time reviewer can land on "Couldn't load auctions", and the Unreliable choice sticks for good**
+- Device: i17, SE. Observed on i17.
+- Steps: launch with the default Realistic profile a few times. Or pick Unreliable in Settings, close the app, open it again with no launch argument.
+- Expected: the first screen of the demo is the list. Anything that makes requests fail on purpose is easy to see and easy to turn off.
+- Actual: Realistic fails the first load on about one launch in ten (1 of 6 observed), and Unreliable on one in three (3 of 10 observed). The error screen has a Retry button and says nothing about the setting, and the Retry usually works. The Unreliable choice is saved, so it comes back on every launch (observed: Unreliable still ticked after a relaunch). "Reset demo auctions" does not put it back (code-read: `resetDemo` never touches the saved profile). Someone who tried Unreliable once keeps seeing random failures, with no hint why.
+- Severity: should. It is the simulated network doing its job, but a reviewer's first launch has about a 10% chance of showing an error.
+- Screenshots: `shots/q3-network/i17-load-failed-on-launch.png`, `shots/q3-network/i17-unreliable-remembered.png`.
+
+**Q3-02 (nice). A refresh that fails after the connection comes back says nothing (code-read)**
+- Device: all. Not run, read from the code.
+- Steps: be offline, go back online while the network profile is Realistic or Unreliable (10% and 33% failure for the inventory load).
+- Expected: the same "Couldn't refresh. Showing the last loaded auctions." as after a pull to refresh.
+- Actual: the reconnect refresh sets `store.refreshError`, and the only code that reads it runs after a pull to refresh (`InventoryView`, `MyBidsView`). On reconnect a failure leaves the old list with no message. The list is the bundled file, so nothing visible goes wrong, but the app does not say the refresh failed.
+- Severity: nice.
+
+**Q3-03 (nice). Offline cannot be shown at launch, and "Simulate offline" does not touch photos**
+- Device: all.
+- Steps: look for a way to start the app offline; turn on Simulate offline and look at photos on a cold cache.
+- Expected: flow 9 of the plan ("offline banner, bidding paused, photo placeholders, back online refreshes") can be shown end to end.
+- Actual: there is no launch argument for offline and the switch resets on every launch, so the offline-first-launch path (bundled lots) can only be reached in unit tests. The switch only changes the store's own idea of the connection; photos still come from the real network (`ImagePipeline` never reads it), so with Simulate offline on, photos still load (code-read, and seen with a warm cache). Placeholders offline are only seen when the Mac itself is offline.
+- Severity: nice. A `-simulateOffline` launch argument, and photo loads that obey the switch, would let a reviewer see all of it.
+
+**Q3-04 (nice). A photo that failed while online does not try again by itself (code-read)**
+- Device: all. Not run: the photos are real placehold.co addresses and I did not cut the Mac's network.
+- Expected: placeholder, then a retry (automatic, or a tap).
+- Actual: `VehiclePhoto` keeps the placeholder after a failure. It loads again only when `reloadToken` changes, which only happens when the connection goes from offline to online, or when the row or page is built again (scrolling away and back in the list). There is no "tap to retry" on the detail gallery. The placeholder is a fixed-size tile, so there is no layout jump (also seen: row frames did not move when photos arrived).
+- Severity: nice.
+
+**Q3-05 (nice). On iPad the offline message shows three times**
+- Device: iPad (iOS 26.2). On iPhone the detail screen shows two.
+- Steps: Simulate offline on, open a lot.
+- Expected: one clear message.
+- Actual: the same sentence in the list column, again at the top of the detail, and "Bidding is paused while you're offline." on a card over the bottom of the page, which covers the first line of the section below. 
+- Severity: nice.
+- Screenshot: `shots/q3-network/ipad-offline-three-messages.png`.
+
+**Q3-06 (nice). If the clock moves back, bids placed earlier disappear until it catches up**
+- Device: i17 (`-fixedNow` one hour before the saved bids).
+- Steps: place bids, quit, relaunch with a clock one hour earlier, open My bids.
+- Expected: the bids are still listed (they are in the ledger file).
+- Actual: My bids is empty and the lots show no bids. The replay ignores any action dated after "now". They return once the clock passes them. A real device rarely goes back by more than a second or two, so this is small.
+- Severity: nice.
+- Screenshot: `shots/q3-network/i17-clock-back-1h-my-bids-empty.png`.
+
+**Q3-07 (nice). A ledger from a newer app is described as "cleared"**
+- Device: i17, SE.
+- Steps: put a ledger with `"schemaVersion": 2` in place, launch.
+- Expected: a notice that says the saved bids are from a newer version.
+- Actual: the file is moved aside correctly (bytes identical, no crash), but the notice is the same as for a broken file: "Your saved bids couldn't be read, so they were cleared." They are not cleared, they are kept in `ledger-damaged-<time>.json`, and a newer app would not look at that file. A file with a negative schema version is accepted without a notice.
+- Severity: nice.
+- Screenshot: `shots/q3-network/i17-future-ledger-notice.png`.
+
+### Looked at and fine
+
+- All three profiles behave as written in `NetworkProfile`: failure rates and waits matched the settings over the runs above.
+- The error state: "Couldn't load auctions" with Retry, and "Couldn't refresh" after a pull. Both are plain and the buttons work.
+- A failed bid or Buy now: message, Try again, nothing saved (My bids empty), banner and bar unchanged, on all three devices.
+- Offline: banner on list, detail and My bids; the bid button is off with a reason; the banner goes when the switch is off and the Bid button comes back. A bid placed before going offline stays in My bids while offline.
+- The sheets when a lot ends under them: the Bid sheet and the Buy now sheet both change to a closed message with the confirm button off. A bid sent in the last second gets "The auction ended before your bid arrived" and nothing is saved.
+- A winning lot at the close: "You won", the winning banner goes, My bids moves it to Won.
+- Rival: replies 4 to 10 s after a bid is accepted, once per bid, the outbid banner shows once, turning the setting off or on asks first and restarts cleanly.
+- Persistence: the ledger survives a kill at three moments. A damaged file is never deleted or overwritten: it is renamed with its original bytes, and an unreadable file is left where it is.
+- A long gap: lots that ended show as Won or Bought or Lost or ended in My bids; after more than about 4.3 days with no live lot the demo restarts with a notice. That also clears bids and purchases, and the notice says so (product choice, not filed).
+- Photos: no layout jump. Row frames did not change while photos arrived on a cold cache.
+
+### Skipped or not covered
+
+- Offline at launch and offline mid-bid: not reachable from the screen (see the table). Covered at store level only.
+- Failed and slow photos: needs a way to block or slow one host. I did not cut the Mac's network, edit hosts or change proxy settings. Code-read only (Q3-03, Q3-04).
+- The Mac: not run. The Mac build compiles with the new tests, but the macOS UI test runner stopped at "Timed out while enabling automation mode". The Mac's Reset menu with a bid sheet open and Settings as its own window are untested. (`IOConsoleLocked` was "No" this time, so it is the automation permission, not a locked screen.)
+- Rival on iPad, SE re-anchor and gap cases, long-gap and lot-ends cases on SE and iPad: run on i17 only (each of the live-clock ones takes 3 minutes of real time).
+- Reset demo while a bid is on its way, and Reset with the bid sheet open: not reachable on iPhone or iPad (see rows 10 and 11).
+- Dark mode, text sizes and rotation: other steps.
+- Timing numbers are simulator numbers: the profile waits are measured from the test runner and include its own overhead.
