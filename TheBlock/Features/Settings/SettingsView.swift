@@ -165,6 +165,8 @@ struct SettingsView: View {
     }
 }
 
+#if DEBUG
 #Preview {
     SettingsView().previewEnvironment()
 }
+#endif

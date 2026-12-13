@@ -32,6 +32,16 @@ struct LedgerStoreTests {
         #expect(!opening.needsSave)
     }
 
+    @Test func aLedgerFromANewerAppIsMovedAside() throws {
+        let store = makeStore()
+        try FileManager.default.createDirectory(at: store.fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let newer = #"{"actions":[],"anchor":800000000,"schemaVersion":\#(BuyerLedger.currentSchemaVersion + 1)}"#
+        try Data(newer.utf8).write(to: store.fileURL)
+        guard case .damaged(let movedTo) = store.load(now: .now) else { Issue.record("expected damaged"); return }
+        #expect(movedTo != nil)
+        #expect(!FileManager.default.fileExists(atPath: store.fileURL.path))
+    }
+
     @Test func aSavedLedgerWithoutARivalSettingTakesThePreferredOne() throws {
         let store = makeStore()
         let at = Date(timeIntervalSince1970: 1_800_000_000)

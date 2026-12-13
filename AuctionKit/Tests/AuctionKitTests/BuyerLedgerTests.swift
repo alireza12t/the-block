@@ -60,6 +60,11 @@ struct BuyerLedgerTests {
         #expect(decoded.schemaVersion == 1)
     }
 
+    @Test func aNewerSchemaVersionIsRefused() {
+        let newer = #"{"actions":[],"anchor":800000000,"schemaVersion":\#(BuyerLedger.currentSchemaVersion + 1)}"#
+        #expect(throws: DecodingError.self) { try BuyerLedger.jsonDecoder.decode(BuyerLedger.self, from: Data(newer.utf8)) }
+    }
+
     @Test func newFilesCarryTheCurrentSchemaVersion() throws {
         let encoded = try BuyerLedger.jsonEncoder.encode(BuyerLedger(anchor: Date(timeIntervalSinceReferenceDate: 800_000_000)))
         #expect(String(decoding: encoded, as: UTF8.self).contains(#""schemaVersion":\#(BuyerLedger.currentSchemaVersion)"#))

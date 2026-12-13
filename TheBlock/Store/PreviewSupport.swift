@@ -1,3 +1,4 @@
+#if DEBUG
 import AuctionKit
 import SwiftUI
 
@@ -42,3 +43,4 @@ extension View {
         modifier(PreviewEnvironment())
     }
 }
+#endif
