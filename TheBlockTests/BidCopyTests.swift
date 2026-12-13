@@ -15,7 +15,7 @@ struct BidCopyTests {
     }
 
     @Test func sendingTitleFollowsTheRequest() {
-        #expect(BidCopy.sendingTitle(for: .bid(amount: 1), fallback: "x") == "Placing bid…")
+        #expect(BidCopy.sendingTitle(for: .bid(amount: 34_500), fallback: "x", locale: us) == "Placing bid of $34,500…")
         #expect(BidCopy.sendingTitle(for: .buyNow, fallback: "x") == "Buying…")
         #expect(BidCopy.sendingTitle(for: nil, fallback: "x") == "x")
     }

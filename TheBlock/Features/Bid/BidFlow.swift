@@ -24,6 +24,11 @@ final class BidFlow {
     private(set) var banner: BidResultBanner?
     /// True from the moment a request is sent until the sheet has been told the outcome.
     private(set) var isSubmitting = false
+    /// The request this flow is sending, so the button can keep saying the amount until the outcome is shown.
+    private(set) var submitted: BidRequest?
+    /// The result the confirm button shows for a moment before the sheet closes ("You're winning at $34,500").
+    /// The button is the status: the outcome appears where the buyer's thumb already is.
+    private(set) var confirmation: String?
     /// The lot as it was when the request was sent, kept until the sheet is gone. A bid that lands
     /// changes the lot under the sheet (you now lead, the range is gone), and the sheet must not
     /// redraw itself while it closes.
@@ -32,16 +37,21 @@ final class BidFlow {
     @ObservationIgnored private var keepsStateOnNextAppearance = false
     /// How long "Placing bid…" stays on screen at least, so a fast reply doesn't flash the spinner for a few frames.
     @ObservationIgnored private let minimumSendingTime: Duration
+    /// How long the button shows the result before the sheet closes. Zero closes at once.
+    @ObservationIgnored private let successHoldTime: Duration
     /// How the hold waits. Real time in the app; tests pass their own so they don't race the clock.
     @ObservationIgnored private let pause: @MainActor (Duration) async -> Void
 
     nonisolated static let defaultSendingTime: Duration = .milliseconds(600)
+    nonisolated static let defaultSuccessHoldTime: Duration = .milliseconds(900)
 
     init(
         minimumSendingTime: Duration = BidFlow.defaultSendingTime,
+        successHoldTime: Duration = BidFlow.defaultSuccessHoldTime,
         pause: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     ) {
         self.minimumSendingTime = minimumSendingTime
+        self.successHoldTime = successHoldTime
         self.pause = pause
     }
 
@@ -62,11 +72,13 @@ final class BidFlow {
         guard !isSubmitting else { return }
         selectedAmount = nil
         failure = nil
+        confirmation = nil
     }
 
     func sheetDisappeared() {
         isSheetOpen = false
         heldState = nil
+        confirmation = nil
     }
 
     // MARK: The amount
@@ -107,9 +119,14 @@ final class BidFlow {
     func submit(_ request: BidRequest, vehicleID: String, store: AuctionStore) async -> Bool {
         guard !isSubmitting else { return false }
         isSubmitting = true
+        submitted = request
         heldState = store.state(forVehicleID: vehicleID)
         failure = nil
-        defer { isSubmitting = false }
+        confirmation = nil
+        defer {
+            isSubmitting = false
+            submitted = nil
+        }
 
         let started = ContinuousClock.now
         let outcome: BidOutcome
@@ -123,8 +140,16 @@ final class BidFlow {
         switch outcome {
         case .placed(let receipt):
             selectedAmount = nil
-            banner = BidCopy.successBanner(for: receipt, request: request)
-            // The lot may have ended while the spinner was held.
+            let reserveWasMet = heldState.map { $0.reserveStatus != .notMet }
+            var result = BidCopy.successBanner(for: receipt, request: request, reserveWasMet: reserveWasMet)
+            // The lot may have ended while the spinner was held: then there is no win to show.
+            let stillTrue = store.state(forVehicleID: vehicleID).map { !result.isStale(for: $0) } ?? true
+            if isSheetOpen, stillTrue, successHoldTime > .zero {
+                confirmation = BidCopy.confirmedTitle(for: request, banner: result)
+                result.shownInSheet = true
+                await pause(successHoldTime)
+            }
+            banner = result
             if let state = store.state(forVehicleID: vehicleID) { reconcile(with: state) }
             return finish(closing: true)
         case .failed(let error):

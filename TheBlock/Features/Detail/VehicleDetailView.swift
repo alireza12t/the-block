@@ -99,7 +99,8 @@ struct VehicleDetailView: View {
             if let banner { announce(banner) }
         }
         .sensoryFeedback(trigger: bidFlow.banner) { _, new in
-            guard let new else { return nil }
+            // The sheet's button already played the success haptic for a result it showed.
+            guard let new, !new.shownInSheet else { return nil }
             return new.kind == .success ? .success : .error
         }
     }
