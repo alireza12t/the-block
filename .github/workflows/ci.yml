@@ -71,4 +71,12 @@ jobs:
           xcodebuild test -project TheBlock.xcodeproj -scheme TheBlock
           -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.2'
           -only-testing:TheBlockUITests
+          -resultBundlePath "$RUNNER_TEMP/UITests.xcresult"
           CODE_SIGNING_ALLOWED=NO
+      - name: Upload UI test results
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-tests-xcresult
+          path: ${{ runner.temp }}/UITests.xcresult
+          retention-days: 7
