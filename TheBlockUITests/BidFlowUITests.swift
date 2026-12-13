@@ -3,8 +3,7 @@ import XCTest
 /// The bid flow on the first Live lot in the list: open it, open the bid sheet, step up once,
 /// confirm, and see the result. The clock is fixed so the lot can't end mid-test, and no rival answers.
 final class BidFlowUITests: XCTestCase {
-    /// The accessibility audit, minus reports on named elements that don't hold up when checked by hand
-    ///:
+    /// The accessibility audit, minus reports on named elements that don't hold up when checked by hand:
     /// - Dynamic Type on the footer buttons: they are capped at accessibility1 on purpose, so the audit is right and the cap is the design.
     /// - Dynamic Type on the sheet's amount and summary rows: they use text styles and reflow; the audit can't see that inside a sheet.
     /// - Dynamic Type with no element named: the audit gives none for the amount and the rows' containers.

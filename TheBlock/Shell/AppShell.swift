@@ -212,6 +212,8 @@ struct AppShell: View {
     }
 }
 
+#if DEBUG
 #Preview {
     AppShell().previewEnvironment()
 }
+#endif

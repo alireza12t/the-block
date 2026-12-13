@@ -32,6 +32,12 @@ public struct BuyerLedger: Codable, Sendable, Hashable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         // Files from before the version was written are version 1.
         schemaVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
+        // A newer app wrote this file. Reading it here could lose what it added, so it is refused.
+        guard schemaVersion <= Self.currentSchemaVersion else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .schemaVersion, in: container,
+                debugDescription: "Ledger schema version \(schemaVersion) is newer than \(Self.currentSchemaVersion)")
+        }
         anchor = try container.decode(Date.self, forKey: .anchor)
         actions = try container.decode([BuyerAction].self, forKey: .actions)
         rivalEnabled = try container.decodeIfPresent(Bool.self, forKey: .rivalEnabled)
