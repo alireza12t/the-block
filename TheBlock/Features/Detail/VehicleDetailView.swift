@@ -19,6 +19,8 @@ struct VehicleDetailView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     #endif
     @State private var contentWidth: CGFloat = 0
+    /// Goes up when a car the buyer bid on meets its reserve while this screen shows it, for the haptic.
+    @State private var reserveMetCount = 0
     /// The bid in progress, the result banner and the open sheet. Held by the shell, so they survive
     /// the switch between tabs and split view.
     @Environment(DetailSessions.self) private var sessions
@@ -39,7 +41,7 @@ struct VehicleDetailView: View {
         @Bindable var session = session
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if !store.isOnline { OfflineBanner().clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)) }
+                if !store.isOnline { OfflineBanner(since: store.offlineSince, bidBarSaysPaused: true).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)) }
                 top(state)
                 DetailConditionSection(vehicle: vehicle)
                 DetailDamageSection(notes: vehicle.damageNotes)
@@ -90,7 +92,11 @@ struct VehicleDetailView: View {
         #if os(macOS)
         .focusedSceneValue(\.bidOnSelectedLot, canBid(state) ? { session.presentedSheet = .bid } : nil)
         #endif
-        .onChange(of: state) { _, new in bidFlow.reconcile(with: new) }
+        .onChange(of: state) { old, new in
+            bidFlow.reconcile(with: new)
+            reserveMoment(from: old, to: new)
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: reserveMetCount)
         .onDisappear {
             // Gone with a sheet still up means the shell rebuilt this screen: the sheet comes back as it was.
             if session.presentedSheet != nil { bidFlow.keepSheetStateForReappearance() }
@@ -99,7 +105,8 @@ struct VehicleDetailView: View {
             if let banner { announce(banner) }
         }
         .sensoryFeedback(trigger: bidFlow.banner) { _, new in
-            guard let new else { return nil }
+            // The sheet's button already played the success haptic for a result it showed.
+            guard let new, !new.shownInSheet else { return nil }
             return new.kind == .success ? .success : .error
         }
     }
@@ -132,6 +139,7 @@ struct VehicleDetailView: View {
         DetailPhotoGallery(
             urls: vehicle.imageURLs,
             title: vehicle.nameWithTrim,
+            paint: vehicle.exteriorColor,
             reloadToken: store.isOnline ? 1 : 0,
             aspectRatio: aspectRatio
         )
@@ -157,6 +165,14 @@ struct VehicleDetailView: View {
                 .frame(maxWidth: .infinity)
             }
         }
+    }
+
+    /// The reserve was just met on a car the buyer bid on: one light haptic and one announcement.
+    /// The buyer's own bid already says it in its result, so this is for a change they didn't send.
+    private func reserveMoment(from old: LotState, to new: LotState) {
+        guard ReserveLock.isMetMoment(from: old, to: new), !bidFlow.isSubmitting else { return }
+        reserveMetCount += 1
+        AccessibilityNotification.Announcement(ReserveLock.metAnnouncement).post()
     }
 
     /// One announcement per result. The sheet has just closed, so give VoiceOver a moment to settle.

@@ -132,7 +132,7 @@ struct BidFlowTests {
         let world = StoreWorld()
         let store = await loadedStore(world)
         let held = Recorded<Duration>()
-        let flow = BidFlow(minimumSendingTime: .seconds(60)) { held.values.append($0) }
+        let flow = BidFlow(minimumSendingTime: .seconds(60), successHoldTime: .zero) { held.values.append($0) }
         flow.sheetAppeared()
         let lot = try #require(store.liveLot())
 
@@ -141,6 +141,45 @@ struct BidFlowTests {
         // The instant network answered at once, so the flow held for the rest of the minute.
         #expect(held.values.count == 1)
         #expect(held.values.allSatisfy { $0 > .seconds(50) && $0 <= .seconds(60) })
+    }
+
+    @Test func theButtonShowsTheWinBeforeTheSheetCloses() async throws {
+        let world = StoreWorld()
+        let store = await loadedStore(world)
+        let lot = try #require(store.liveLot())
+        let amount = store.state(for: lot).minimumNextBid
+        let shown = Recorded<String?>()
+        var flow: BidFlow!
+        flow = BidFlow(minimumSendingTime: .zero, successHoldTime: .milliseconds(900)) { _ in
+            shown.values.append(flow.confirmation)
+            // The detail screen waits: no banner while the button shows the result.
+            #expect(flow.banner == nil)
+        }
+        flow.sheetAppeared()
+
+        let close = await flow.submit(.bid(amount: amount), vehicleID: lot.id, store: store)
+
+        #expect(close)
+        #expect(shown.values == [BidCopy.confirmedTitle(for: .bid(amount: amount), banner: try #require(flow.banner))])
+        #expect(shown.values.first??.hasPrefix("You're winning at") == true)
+        // The sheet played the success haptic, so the detail screen doesn't play it again.
+        #expect(flow.banner?.shownInSheet == true)
+        flow.sheetDisappeared()
+        #expect(flow.confirmation == nil)
+    }
+
+    @Test func noHoldWhenNobodyIsLookingAtTheSheet() async throws {
+        let world = StoreWorld()
+        let store = await loadedStore(world)
+        let lot = try #require(store.liveLot())
+        let held = Recorded<Duration>()
+        let flow = BidFlow(minimumSendingTime: .zero, successHoldTime: .seconds(5)) { held.values.append($0) }
+
+        let close = await flow.submit(.bid(amount: store.state(for: lot).minimumNextBid), vehicleID: lot.id, store: store)
+
+        #expect(close)
+        #expect(held.values.isEmpty)
+        #expect(flow.banner?.shownInSheet == false)
     }
 
     @Test func aLotThatEndsDuringTheHoldDoesNotShowWinning() async throws {

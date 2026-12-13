@@ -49,6 +49,13 @@ final class AuctionStore {
     /// Vehicles with a readable start time, in file order. Empty until the first load finishes.
     private(set) var vehicles: [Vehicle] = []
     private(set) var loadState: LoadState = .loading
+    /// Failed first loads in a row. Back to 0 once a load works.
+    private(set) var failedLoads = 0
+    /// Seconds until the next automatic try after a failed first load, as scheduled, or nil when
+    /// none is coming (it gave up, it is off, or nothing failed). The screen counts it down.
+    private(set) var autoRetryDelay: Int?
+    /// When the first load landed, in real time. Rows that appear within a moment of it fade in.
+    private(set) var firstLoadedAt: Date?
     private(set) var isRefreshing = false
     /// Why the last refresh failed, or nil. The list on screen stays as it was.
     private(set) var refreshError: AuctionServiceError?
@@ -63,6 +70,9 @@ final class AuctionStore {
     /// without being rebuilt every second.
     private(set) var nowMinute: Date
     private(set) var isOnline: Bool
+    /// When the connection dropped, or nil while online. The offline banner says it, so the buyer
+    /// knows how long the app has been without the server.
+    private(set) var offlineSince: Date?
     /// Lots with a request on its way. One at a time per lot.
     private(set) var inFlight: [String: BidRequest] = [:]
     /// A one-time message for the buyer (for example "Auctions restarted..."). Clear it with `dismissNotice()`.
@@ -123,6 +133,15 @@ final class AuctionStore {
     /// The once-a-second loop. Visible so tests can wait for it to finish after `stop()`.
     @ObservationIgnored private(set) var tickTask: Task<Void, Never>?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
+    /// Whether a failed first load tries again by itself (see `RetryBackoff`). Off in unit tests unless asked for.
+    @ObservationIgnored private let retriesFailedLoads: Bool
+    /// The wait and the next try after a failed first load. Owned here, not by a view, so a view
+    /// going away can't cancel the try. Visible so tests can wait for it.
+    @ObservationIgnored private(set) var autoRetry: Task<Void, Never>?
+    #if DEBUG
+    /// Test hook (`-failFirstLoads N`): the first N loads fail as if the server didn't answer.
+    @ObservationIgnored var forcedLoadFailures = 0
+    #endif
     /// The refresh started when the connection came back, so tests can wait for it.
     @ObservationIgnored private(set) var reconnectRefresh: Task<Void, Never>?
 
@@ -142,15 +161,18 @@ final class AuctionStore {
         savedSettings: SavedSettings? = nil,
         inventory: @escaping @Sendable () async throws -> [Vehicle] = { try VehicleLoader.loadBundled() },
         ledgerWriter: (@Sendable (BuyerLedger) throws -> Void)? = nil,
+        retriesFailedLoads: Bool = false,
         serviceFactory: ((ServiceDependencies) -> any AuctionService)? = nil
     ) {
         self.clock = clock
+        self.retriesFailedLoads = retriesFailedLoads
         self.network = network
         self.savedSettings = savedSettings
         self.inventory = inventory
         self.networkProfile = networkProfile
         isOnline = network.isOnline
         deviceIsOnline = network.isOnline
+        offlineSince = network.isOnline ? nil : clock.now
 
         let launchTime = clock.now
         now = launchTime
@@ -275,48 +297,110 @@ final class AuctionStore {
     /// Loads the inventory through the service. The first load shows `.loading`, then `.loaded` or
     /// `.failed`. If the device is offline on the first load, the bundled vehicles are used so the
     /// buyer still sees the lots (the offline banner explains the rest).
+    ///
+    /// The request runs in its own task, so cancelling the caller (a view's `.task` going away) can't
+    /// turn into a failed load. A failed first load schedules the next try (see `RetryBackoff`).
     func load() async {
+        autoRetry?.cancel()
+        autoRetry = nil
+        autoRetryDelay = nil
         loadState = .loading
         await backend.saveLaunchLedger()
-        do {
-            await apply(try await service.loadInventory())
-            loadState = .loaded
-        } catch let error as AuctionServiceError where error == .offline {
+        let forced = forcesLoadFailure()
+        let outcome = await Task { [service, clock] () async -> LoadOutcome in
+            if forced {
+                try? await clock.sleep(for: 0.3)
+                return .failed(.serverUnavailable)
+            }
+            do {
+                return .loaded(try await service.loadInventory())
+            } catch let error as AuctionServiceError {
+                return .failed(error)
+            } catch {
+                return .failed(.serverUnavailable)
+            }
+        }.value
+        switch outcome {
+        case .loaded(let vehicles):
+            await apply(vehicles)
+            loaded()
+        case .failed(.offline):
             if let bundled = try? await inventory() {
                 await apply(bundled)
-                loadState = .loaded
+                loaded()
             } else {
-                loadState = .failed(error)
+                failed(.offline)
             }
-        } catch let error as AuctionServiceError {
-            loadState = .failed(error)
-        } catch {
-            loadState = .failed(.serverUnavailable)
+        case .failed(let error):
+            failed(error)
         }
     }
 
-    /// Try again after a failed first load.
+    /// Try again now after a failed first load. Cancels the automatic try that was waiting.
     func retry() async {
+        guard loadState != .loading else { return }
         await load()
+    }
+
+    private enum LoadOutcome: Sendable {
+        case loaded([Vehicle])
+        case failed(AuctionServiceError)
+    }
+
+    private func loaded() {
+        loadState = .loaded
+        failedLoads = 0
+        if firstLoadedAt == nil { firstLoadedAt = Date() }
+    }
+
+    private func failed(_ error: AuctionServiceError) {
+        loadState = .failed(error)
+        failedLoads += 1
+        guard retriesFailedLoads, let delay = RetryBackoff.delay(afterFailures: failedLoads) else { return }
+        autoRetryDelay = delay
+        autoRetry = Task { [weak self, clock] in
+            do { try await clock.sleep(for: TimeInterval(delay)) } catch { return }
+            guard !Task.isCancelled, let self, case .failed = self.loadState else { return }
+            await self.load()
+        }
+    }
+
+    private func forcesLoadFailure() -> Bool {
+        #if DEBUG
+        if forcedLoadFailures > 0 {
+            forcedLoadFailures -= 1
+            return true
+        }
+        #endif
+        return false
     }
 
     /// Reloads the inventory (pull to refresh, or the connection came back). A failure keeps the
     /// current list and sets `refreshError`. If the first load never worked, this is `retry()`.
     func refresh() async {
         if vehicles.isEmpty, case .failed = loadState {
-            await load()
+            await retry()
             return
         }
         guard !isRefreshing else { return }
         isRefreshing = true
         defer { isRefreshing = false }
-        do {
-            await apply(try await service.loadInventory())
+        // Its own task, like `load()`: pull to refresh going away mustn't turn into a failed refresh.
+        let outcome = await Task { [service] () async -> LoadOutcome in
+            do {
+                return .loaded(try await service.loadInventory())
+            } catch let error as AuctionServiceError {
+                return .failed(error)
+            } catch {
+                return .failed(.serverUnavailable)
+            }
+        }.value
+        switch outcome {
+        case .loaded(let vehicles):
+            await apply(vehicles)
             refreshError = nil
-        } catch let error as AuctionServiceError {
+        case .failed(let error):
             refreshError = error
-        } catch {
-            refreshError = .serverUnavailable
         }
     }
 
@@ -521,6 +605,7 @@ final class AuctionStore {
         let wasOnline = isOnline
         isOnline = online
         conditions.isOnline = online
+        if online { offlineSince = nil } else if wasOnline { offlineSince = clock.now }
         guard online, !wasOnline else { return }
         reconnectRefresh = Task { [weak self] in await self?.refresh() }
     }
@@ -541,14 +626,31 @@ extension AuctionStore {
     static func live(_ configuration: LaunchConfiguration = .current) -> AuctionStore {
         // Launch arguments win for that launch. Otherwise what Settings saved last time.
         let saved = SavedSettings()
-        return AuctionStore(
+        let store = AuctionStore(
             clock: configuration.fixedNow.map { FixedClock($0) } ?? SystemClock(),
             ledgerStore: LedgerStore(fileURL: LedgerStore.defaultFileURL(fixedClock: configuration.fixedNow != nil)),
             network: NetworkMonitor(),
             networkProfile: configuration.networkProfile ?? saved.networkProfile ?? .realistic,
             rivalEnabled: configuration.rivalEnabled ?? saved.rivalEnabled ?? true,
             resetLedger: configuration.resetLedger,
-            savedSettings: saved
+            savedSettings: saved,
+            retriesFailedLoads: !configuration.noAutoRetry
         )
+        #if DEBUG
+        store.forcedLoadFailures = configuration.failFirstLoads
+        #endif
+        return store
+    }
+}
+
+/// When a failed first load tries again by itself: 2, 4, 8 and 16 seconds after each failure, then
+/// it waits for the buyer. Pure, so tests can check the steps.
+enum RetryBackoff {
+    static let automaticTries = 4
+
+    /// Seconds to wait after the `failures`th failure in a row, or nil once it has tried enough.
+    static func delay(afterFailures failures: Int) -> Int? {
+        guard failures >= 1, failures <= automaticTries else { return nil }
+        return 1 << failures
     }
 }

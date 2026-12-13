@@ -55,6 +55,7 @@ struct BidSheet: View {
             if failure != nil { failureFocused = true }
         }
         .sensoryFeedback(.error, trigger: flow.failure?.id)
+        .sensoryFeedback(trigger: flow.confirmation) { _, new in new == nil ? nil : .success }
     }
 
     // MARK: Pieces
@@ -92,11 +93,13 @@ struct BidSheet: View {
             }
             BidConfirmRow(
                 confirmTitle: retry ? "Try again" : (amount.map { BidCopy.confirmBid($0) } ?? "Place bid"),
-                sendingTitle: BidCopy.sendingTitle(for: sendingRequest, fallback: BidCopy.sendingBid),
+                sendingTitle: BidCopy.sendingTitle(for: flow.submitted ?? sendingRequest, fallback: BidCopy.sendingBid),
                 isSending: isSending,
                 canConfirm: amount != nil && reason == nil,
                 confirmSymbol: retry ? "arrow.clockwise" : nil,
                 confirmIdentifier: "bid.confirm",
+                confirmation: flow.confirmation,
+                failureID: flow.failure?.id,
                 onConfirm: { if let amount { send(.bid(amount: amount)) } },
                 onCancel: { dismiss() }
             )

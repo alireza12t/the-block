@@ -58,6 +58,31 @@ actor FlakyInventoryService: AuctionService {
     }
 }
 
+/// An inventory service that holds each load at a gate, then throws if its caller was cancelled
+/// meanwhile, like the simulated service's network delay does.
+actor GatedInventoryService: AuctionService {
+    let gate = Gate()
+    private let vehicles: [Vehicle]
+
+    init(vehicles: [Vehicle]) {
+        self.vehicles = vehicles
+    }
+
+    func loadInventory() async throws -> [Vehicle] {
+        await gate.wait()
+        try Task.checkCancellation()
+        return vehicles
+    }
+
+    func placeBid(vehicleID: String, amount: Int) async throws -> BidReceipt {
+        throw AuctionServiceError.serverUnavailable
+    }
+
+    func buyNow(vehicleID: String) async throws -> BidReceipt {
+        throw AuctionServiceError.serverUnavailable
+    }
+}
+
 /// A temp folder, a manual clock and a fake network, and a way to open stores on the same ledger file.
 @MainActor
 final class StoreWorld {
@@ -83,7 +108,8 @@ final class StoreWorld {
         profile: NetworkProfile = .instant,
         resetLedger: Bool = false,
         serviceFactory: ((AuctionStore.ServiceDependencies) -> any AuctionService)? = nil,
-        ledgerWriter: (@Sendable (BuyerLedger) throws -> Void)? = nil
+        ledgerWriter: (@Sendable (BuyerLedger) throws -> Void)? = nil,
+        retriesFailedLoads: Bool = false
     ) -> AuctionStore {
         AuctionStore(
             clock: clock,
@@ -93,6 +119,7 @@ final class StoreWorld {
             rivalEnabled: rival,
             resetLedger: resetLedger,
             ledgerWriter: ledgerWriter,
+            retriesFailedLoads: retriesFailedLoads,
             serviceFactory: serviceFactory
         )
     }

@@ -12,6 +12,7 @@ struct InventoryView: View {
     @Environment(AuctionStore.self) private var store
     @Environment(\.dynamicTypeSize) private var dynamicType
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(BrowsingView.storageKey) private var browsingView = BrowsingView.comfortable
 
     @State private var listWidth: CGFloat = 0
@@ -19,6 +20,16 @@ struct InventoryView: View {
     @State private var prefetcher = Prefetcher()
     @State private var refreshFailed = false
     @State private var resultsCache = InventoryResultsCache()
+    /// The row order on screen, held while the buyer reads (see `HeldOrder`).
+    @State private var heldOrder = HeldOrderBox()
+    /// Live changes apply at once only while the list sits still at the top.
+    @State private var isAtTop = true
+    @State private var isScrolling = false
+    /// Rows that moved or joined when the buyer showed the waiting updates, tinted for two seconds.
+    @State private var highlighted: Set<String> = []
+    /// Counts the times the buyer took the waiting updates. The held order lives in a plain class,
+    /// so this is what redraws the list when nothing moved and only rows left.
+    @State private var appliedUpdates = 0
     @FocusState private var searchFocused: Bool
 
     var body: some View {
@@ -28,7 +39,7 @@ struct InventoryView: View {
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar { bigTextToolbar }
-            .offlineBanner(isOnline: store.isOnline)
+            .offlineBanner(isOnline: store.isOnline, since: store.offlineSince)
             .onChange(of: store.isOnline) { _, online in
                 // Photos that failed while offline try again when the connection is back.
                 if online { photoReloadToken += 1 }
@@ -48,34 +59,30 @@ struct InventoryView: View {
         case .loading:
             loadingList
         case .failed(let error):
-            LoadFailedView(error: error) { await store.retry() }
+            LoadFailedView(
+                error: error,
+                retryDelay: store.autoRetryDelay,
+                failures: store.failedLoads,
+                retriesByItself: !LaunchConfiguration.current.noAutoRetry
+            ) {
+                await store.retry()
+            }
         case .loaded:
             loadedList
         }
     }
 
     private var loadingList: some View {
-        List {
-            ForEach(0..<6, id: \.self) { _ in
-                SkeletonRow(layout: layout, photoSize: layout.photoSize(listWidth: listWidth))
-                    .listRowInsets(layout.rowInsets)
-                    .listRowBackground(BlockColor.surface)
-            }
-        }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .background(BlockColor.background)
-        .scrollDisabled(true)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { listWidth = $0 }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading auctions")
+        InventorySkeleton(layout: layout, photoSize: layout.photoSize(listWidth: listWidth))
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { listWidth = $0 }
     }
 
     private var loadedList: some View {
         let results = self.results
         let pinsHeader = !dynamicType.isAccessibilitySize
+        let shown = shownRows(results)
         return Group {
-            if results.shown.isEmpty {
+            if shown.vehicles.isEmpty {
                 let empty = EmptyResultsView(
                     query: query,
                     counts: results.counts,
@@ -89,7 +96,7 @@ struct InventoryView: View {
                 }
                 .background(BlockColor.background)
             } else {
-                list(results)
+                list(results, shown: shown)
             }
         }
         // At the big text sizes the controls are tall, so they scroll away with the rows.
@@ -99,6 +106,15 @@ struct InventoryView: View {
         .refreshable {
             await store.refresh()
             refreshFailed = store.refreshError != nil
+            // A pull takes the waiting updates too.
+            showUpdates()
+        }
+        .onChange(of: query.phase) { _, _ in isAtTop = true }
+        .task(id: highlighted) {
+            guard !highlighted.isEmpty else { return }
+            try? await Task.sleep(for: Motion.tintLifetime)
+            guard !Task.isCancelled else { return }
+            withAnimation(Motion.quick) { highlighted = [] }
         }
     }
 
@@ -112,33 +128,87 @@ struct InventoryView: View {
 
     // MARK: The list
 
-    private func list(_ results: InventoryResults) -> some View {
-        LotList(mode: mode, width: $listWidth, accessibilityID: "inventory.list") { listContent(results) }
+    private func list(_ results: InventoryResults, shown: ShownRows) -> some View {
+        LotList(mode: mode, width: $listWidth, accessibilityID: "inventory.list") { listContent(results, shown: shown) }
             .id(query.phase)
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y <= -geometry.contentInsets.top + 8
+            } action: { _, top in
+                isAtTop = top
+            }
+            .onScrollPhaseChange { _, phase in isScrolling = phase != .idle }
+            .onChange(of: isAtTop && !isScrolling) { _, settledAtTop in
+                if settledAtTop { showUpdates() }
+            }
+            .overlay(alignment: .top) {
+                if heldOrder.order.pending > 0 {
+                    UpdatesPill(count: heldOrder.order.pending, show: showUpdates)
+                        .padding(.top, 8)
+                        .slideIn(from: .top, reduceMotion: reduceMotion)
+                }
+            }
+            .animation(Motion.choose(Motion.standard, reduceMotion: reduceMotion), value: heldOrder.order.pending > 0)
+            .animation(Motion.choose(Motion.standard, reduceMotion: reduceMotion), value: appliedUpdates)
     }
 
-    @ViewBuilder private func listContent(_ results: InventoryResults) -> some View {
+    @ViewBuilder private func listContent(_ results: InventoryResults, shown: ShownRows) -> some View {
         if dynamicType.isAccessibilitySize {
             header(results)
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(BlockColor.background)
                 .listRowSeparator(.hidden)
         }
-        rows(results)
+        rows(shown)
     }
 
-    private func rows(_ results: InventoryResults) -> some View {
+    private func rows(_ shown: ShownRows) -> some View {
         let photoSize = layout.photoSize(listWidth: listWidth)
-        return ForEach(results.shown) { vehicle in
-            LotListRow(mode: mode, vehicle: vehicle, layout: layout, photoSize: photoSize, reloadToken: photoReloadToken)
-                .onAppear { prefetch(after: vehicle, in: results, size: photoSize) }
+        return ForEach(shown.vehicles) { vehicle in
+            LotListRow(
+                mode: mode, vehicle: vehicle, layout: layout, photoSize: photoSize, reloadToken: photoReloadToken,
+                isHighlighted: highlighted.contains(vehicle.id)
+            )
+            .modifier(LoadedRowFade(row: shown.indexByID[vehicle.id] ?? .max, loadedAt: store.firstLoadedAt))
+            .onAppear { prefetch(after: vehicle, in: shown, size: photoSize) }
         }
     }
 
-    private func prefetch(after vehicle: Vehicle, in results: InventoryResults, size: CGSize?) {
-        guard let size, let index = results.indexByID[vehicle.id] else { return }
-        let urls = PrefetchPlan.urls(after: index, in: results.shown)
+    private func prefetch(after vehicle: Vehicle, in shown: ShownRows, size: CGSize?) {
+        guard let size, let index = shown.indexByID[vehicle.id] else { return }
+        let urls = PrefetchPlan.urls(after: index, in: shown.vehicles)
         prefetcher.prefetch(urls, size: PixelSize(points: size, scale: displayScale))
+    }
+
+    // MARK: Held order
+
+    /// The rows on screen: the latest results, or the order held while the buyer reads.
+    private struct ShownRows {
+        let vehicles: [Vehicle]
+        let indexByID: [String: Int]
+    }
+
+    private func shownRows(_ results: InventoryResults) -> ShownRows {
+        let latest = results.shown.map(\.id)
+        // Waiting updates are never taken here silently: coming back to the top takes them through
+        // `showUpdates()`, with the tint and the announcement.
+        let canApply = isAtTop && !isScrolling && heldOrder.order.pending == 0
+        let ids = heldOrder.order.resolve(latest: latest, token: query, canApply: canApply)
+        if ids == latest { return ShownRows(vehicles: results.shown, indexByID: results.indexByID) }
+        let vehicles = ids.compactMap { store.vehicle(withID: $0) }
+        return ShownRows(vehicles: vehicles, indexByID: Dictionary(vehicles.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first }))
+    }
+
+    /// Applies the waiting order. Rows that moved slide to their new place and get a short tint;
+    /// with Reduce Motion they re-sort without moving and the tint still shows what changed.
+    private func showUpdates() {
+        let count = heldOrder.order.pending
+        guard count > 0 else { return }
+        let changed = heldOrder.order.apply(results.shown.map(\.id))
+        withAnimation(reduceMotion ? nil : Motion.standard) {
+            highlighted = changed
+            appliedUpdates += 1
+        }
+        AccessibilityNotification.Announcement(count == 1 ? "List updated. 1 change." : "List updated. \(count) changes.").post()
     }
 
     // MARK: Results

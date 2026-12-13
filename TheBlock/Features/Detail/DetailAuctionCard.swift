@@ -46,7 +46,7 @@ struct DetailAuctionCard: View {
 
     @ViewBuilder private var clock: some View {
         switch state.phase {
-        case .live(let endsAt, _): DetailCountdown(prefix: "Ends in", target: endsAt)
+        case .live(let endsAt, _): DetailCountdown(prefix: "Ends in", target: endsAt, showsRing: true)
         case .upcoming(let startsAt): DetailCountdown(prefix: "Opens in", target: startsAt)
         case .ended: EmptyView()
         }
@@ -67,13 +67,14 @@ struct DetailAuctionCard: View {
 
     private var price: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(DetailCopy.priceLabel(for: state))
-                .font(.footnote)
-                .foregroundStyle(BlockColor.ink2)
-            Text(AuctionFormat.price(state.currentBid ?? state.startingBid))
-                .font(.largeTitle.bold().monospacedDigit())
-                .foregroundStyle(BlockColor.ink)
-                .minimumScaleFactor(0.7)
+            RollingPrice(
+                label: DetailCopy.priceLabel(for: state),
+                amount: state.currentBid ?? state.startingBid,
+                labelFont: .footnote,
+                priceFont: .largeTitle.bold(),
+                spacing: 2,
+                minimumScaleFactor: 0.7
+            )
             Text(DetailCopy.bidSummary(for: state))
                 .font(.subheadline)
                 .foregroundStyle(BlockColor.ink2)
@@ -115,19 +116,29 @@ struct DetailAuctionCard: View {
 }
 
 /// "Ends in 12m 40s". The only view in the detail screen that reads the once-a-second clock.
+/// A live lot's countdown tightens as it runs out: a ring in the last five minutes, a bezel of
+/// ticks in the last minute. It never flashes.
 struct DetailCountdown: View {
     let prefix: String
     let target: Date
+    var showsRing = false
     @Environment(AuctionStore.self) private var store
+    @ScaledMetric(relativeTo: .headline) private var ringSize: CGFloat = 26
 
     var body: some View {
         let now = store.now
-        Text("\(prefix) \(DetailCopy.remaining(until: target, now: now))")
-            .font(.headline.monospacedDigit())
-            .foregroundStyle(BlockColor.ink)
-            .accessibilityLabel("\(prefix) \(DetailCopy.spokenRemaining(until: target, now: now))")
-            .accessibilityAddTraits(.updatesFrequently)
-            .accessibilityIdentifier("detail.countdown")
+        let left = target.timeIntervalSince(now)
+        HStack(spacing: 8) {
+            if showsRing, CountdownUrgency.of(remaining: left) != .calm {
+                CountdownRing(remaining: left).frame(width: ringSize, height: ringSize)
+            }
+            Text("\(prefix) \(DetailCopy.remaining(until: target, now: now))")
+                .font(.headline.monospacedDigit())
+                .foregroundStyle(BlockColor.ink)
+                .accessibilityLabel("\(prefix) \(CountdownUrgency.spoken(until: target, now: now))")
+                .accessibilityAddTraits(.updatesFrequently)
+                .accessibilityIdentifier("detail.countdown")
+        }
     }
 }
 
@@ -185,22 +196,29 @@ private struct StandingBlock: View {
     }
 }
 
+/// The reserve in words, with a lock. When the reserve is met the lock opens once and the line
+/// rewrites; that is the screen's one emphasized moment for it. With Reduce Motion both swap at once.
 private struct ReserveBlock: View {
     let line: DetailCopy.ReserveLine
     let status: ReserveStatus
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: symbol)
+            Image(systemName: ReserveLock.symbol(for: status))
                 .font(.title3)
                 .foregroundStyle(status == .met ? BlockColor.reserveMet : BlockColor.ink2)
+                .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace.downUp))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(line.headline).font(.subheadline.bold()).foregroundStyle(BlockColor.ink)
                 Text(line.detail).font(.subheadline).foregroundStyle(BlockColor.ink2)
             }
+            .contentTransition(reduceMotion ? .identity : .opacity)
             Spacer(minLength: 0)
         }
+        .animation(reduceMotion ? nil : (status == .met ? Motion.emphasis : nil), value: status)
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(BlockColor.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -208,11 +226,4 @@ private struct ReserveBlock: View {
         .accessibilityIdentifier("detail.reserve")
     }
 
-    private var symbol: String {
-        switch status {
-        case .met: "checkmark.circle.fill"
-        case .notMet: "circle"
-        case .noReserve: "circle.slash"
-        }
-    }
 }

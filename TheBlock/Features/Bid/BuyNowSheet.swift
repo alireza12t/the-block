@@ -55,11 +55,13 @@ struct BuyNowSheet: View {
                 if let reason { BidReasonLine(text: reason).accessibilityIdentifier("bid.reason") }
                 BidConfirmRow(
                     confirmTitle: retry(price) ? "Try again" : (price.map { BidCopy.confirmBuyNow($0) } ?? "Buy now"),
-                    sendingTitle: BidCopy.sendingTitle(for: sending, fallback: BidCopy.sendingBuyNow),
+                    sendingTitle: BidCopy.sendingTitle(for: flow.submitted ?? sending, fallback: BidCopy.sendingBuyNow),
                     isSending: isSending,
                     canConfirm: price != nil && reason == nil,
                     confirmSymbol: retry(price) ? "arrow.clockwise" : nil,
                     confirmIdentifier: "buynow.confirm",
+                    confirmation: flow.confirmation,
+                    failureID: flow.failure?.id,
                     onConfirm: send,
                     onCancel: { dismiss() }
                 )
@@ -71,6 +73,7 @@ struct BuyNowSheet: View {
             if failure != nil { failureFocused = true }
         }
         .sensoryFeedback(.error, trigger: flow.failure?.id)
+        .sensoryFeedback(trigger: flow.confirmation) { _, new in new == nil ? nil : .success }
     }
 
     private func retry(_ price: Int?) -> Bool {

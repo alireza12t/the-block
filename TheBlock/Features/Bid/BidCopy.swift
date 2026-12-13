@@ -10,6 +10,8 @@ struct BidResultBanner: Identifiable, Equatable {
     let message: String
     /// For a placed bid: the amount. The banner says "You're winning", so it goes away once that stops being true.
     let bidAmount: Int?
+    /// The sheet's button already showed this result and played its haptic, so the detail screen doesn't play it again.
+    var shownInSheet = false
 
     /// Whether the lot has moved on since this banner was made: the rival outbid the buyer, or the auction ended.
     func isStale(for state: LotState) -> Bool {
@@ -67,12 +69,25 @@ enum BidCopy {
     static let bindingNote = "Bids are binding: if you win, you agree to buy at this price. Fees and transport are extra."
     static let sendingBid = "Placing bid…"
     static let sendingBuyNow = "Buying…"
-    /// The button text while a request is out. `fallback` covers the moment the store has finished but the sheet hasn't.
-    static func sendingTitle(for request: BidRequest?, fallback: String) -> String {
+    /// The button text while a request is out. It keeps the amount, so the buyer can see what was sent.
+    /// `fallback` covers a request this sheet didn't send.
+    static func sendingTitle(for request: BidRequest?, fallback: String, locale: Locale = .current) -> String {
         switch request {
-        case .bid: sendingBid
+        case .bid(let amount): "Placing bid of \(AuctionFormat.price(amount, locale: locale))…"
         case .buyNow: sendingBuyNow
         case nil: fallback
+        }
+    }
+
+    /// What the confirm button says for the moment between the answer and the sheet closing.
+    static func confirmedTitle(for request: BidRequest, banner: BidResultBanner, locale: Locale = .current) -> String {
+        switch request {
+        case .bid(let amount):
+            banner.bidAmount == nil
+                ? "Bid placed at \(AuctionFormat.price(amount, locale: locale))"
+                : "You're winning at \(AuctionFormat.price(amount, locale: locale))"
+        case .buyNow:
+            "You bought it"
         }
     }
 
@@ -140,14 +155,16 @@ enum BidCopy {
     // MARK: Results
 
     /// "Bid placed. You're winning at $34,100." If the lot already moved on, it just says what was placed.
-    static func successBanner(for receipt: BidReceipt, request: BidRequest, locale: Locale = .current) -> BidResultBanner {
+    /// `reserveWasMet` is the reserve before the bid: a bid that meets it says so, once, in the same sentence.
+    static func successBanner(for receipt: BidReceipt, request: BidRequest, reserveWasMet: Bool? = nil, locale: Locale = .current) -> BidResultBanner {
         switch request {
         case .bid(let amount):
             let price = AuctionFormat.price(amount, locale: locale)
             let winning = receipt.lot.leader == .buyer && receipt.lot.currentBid == amount
+            let reserveNote = reserveWasMet == false && receipt.lot.reserveStatus == .met ? " Reserve met: this car will sell." : ""
             return BidResultBanner(
                 kind: .success,
-                message: winning ? "Bid placed. You're winning at \(price)." : "Bid placed at \(price).",
+                message: (winning ? "Bid placed. You're winning at \(price)." : "Bid placed at \(price).") + reserveNote,
                 bidAmount: winning ? amount : nil
             )
         case .buyNow:

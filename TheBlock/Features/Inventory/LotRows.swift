@@ -127,9 +127,9 @@ struct ComfortableRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let photoSize {
-                VehiclePhoto(url: content.vehicle.imageURLs.first, size: photoSize, reloadToken: reloadToken)
+                VehiclePhoto(url: content.vehicle.imageURLs.first, size: photoSize, paint: content.vehicle.exteriorColor, reloadToken: reloadToken)
             } else {
-                PhotoPlaceholder()
+                PhotoPlaceholder(paint: content.vehicle.exteriorColor)
                     .aspectRatio(16.0 / 9.0, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
@@ -148,14 +148,7 @@ struct ComfortableRow: View {
             Text([content.condition, content.damageNotes].compactMap { $0 }.joined(separator: " · "))
                 .foregroundStyle(BlockColor.ink2)
             HStack(alignment: .lastTextBaseline) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(content.priceLabel)
-                        .font(.subheadline)
-                        .foregroundStyle(BlockColor.ink2)
-                    Text(content.price)
-                        .font(.title2.weight(.bold))
-                        .foregroundStyle(BlockColor.ink)
-                }
+                RollingPrice(label: content.priceLabel, amount: content.priceAmount)
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 0) {
                     Text(content.bids)
@@ -180,7 +173,7 @@ struct CompactRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            VehiclePhoto(url: content.vehicle.imageURLs.first, size: photoSize, reloadToken: reloadToken)
+            VehiclePhoto(url: content.vehicle.imageURLs.first, size: photoSize, paint: content.vehicle.exteriorColor, reloadToken: reloadToken)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(content.shortTitle)
@@ -189,9 +182,7 @@ struct CompactRow: View {
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 4)
-                    Text(content.price)
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(BlockColor.ink)
+                    RollingPriceText(amount: content.priceAmount, font: .subheadline.weight(.bold))
                 }
                 Text(content.compactDetails)
                     .font(.footnote)
@@ -226,62 +217,12 @@ struct StackedRow: View {
                 if let notes = content.damageNotes { Text(notes) }
             }
             .foregroundStyle(BlockColor.ink2)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(content.priceLabel)
-                    .font(.subheadline)
-                    .foregroundStyle(BlockColor.ink2)
-                Text(content.price)
-                    .font(.title2.weight(.bold))
-                    .foregroundStyle(BlockColor.ink)
-            }
+            RollingPrice(label: content.priceLabel, amount: content.priceAmount)
             Text(content.bids)
                 .foregroundStyle(BlockColor.ink2)
             ReserveLine(text: content.reserve, content: content)
             if let warning = content.titleWarning { TitleWarning(text: warning) }
         }
         .font(.body)
-    }
-}
-
-// MARK: Loading
-
-/// A grey stand-in for a row while the first load runs. Still, so it needs no Reduce Motion check.
-struct SkeletonRow: View {
-    let layout: RowLayout
-    let photoSize: CGSize?
-
-    var body: some View {
-        Group {
-            if layout == .compact {
-                HStack(alignment: .top, spacing: 12) {
-                    block(width: 72, height: 54)
-                    lines(widths: [0.8, 0.55, 0.4])
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 10) {
-                    if let photoSize { block(width: photoSize.width, height: photoSize.height) }
-                    lines(widths: [0.35, 0.7, 0.5, 0.3])
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityHidden(true)
-    }
-
-    private func block(width: CGFloat, height: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .fill(BlockColor.photoTile)
-            .frame(width: width, height: height)
-    }
-
-    private func lines(widths: [CGFloat]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(widths.enumerated()), id: \.offset) { _, fraction in
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(BlockColor.photoTile)
-                    .frame(height: 14)
-                    .containerRelativeFrame(.horizontal) { width, _ in width * fraction * 0.9 }
-            }
-        }
     }
 }
