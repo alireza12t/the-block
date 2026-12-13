@@ -6,16 +6,23 @@ on:
   pull_request:
     branches: [main]
 
-# macos-26 (arm64) ships Xcode 26.0.1 to 26.6 and iOS 26.x simulators.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# macos-26 (arm64) ships Xcode 26.0.1 to 26.6 and iOS 26.2, 26.4 and 26.5
+# simulators. No iOS 18 runtime is installed, so there is no iOS 18 job.
 # Source: actions/runner-images images/macos/macos-26-arm64-Readme.md
 env:
   DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
 
 jobs:
   package-tests:
+    name: Package
     runs-on: macos-26
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Package resource matches data/vehicles.json
         run: cmp data/vehicles.json AuctionKit/Sources/AuctionKit/Resources/vehicles.json
       - name: swift test
@@ -23,9 +30,11 @@ jobs:
         run: swift test
 
   app:
+    name: Build and unit tests
     runs-on: macos-26
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Build for iOS Simulator
         run: >
           xcodebuild build -project TheBlock.xcodeproj -scheme TheBlock
@@ -42,3 +51,62 @@ jobs:
           -destination 'platform=iOS Simulator,name=iPhone 17'
           -only-testing:TheBlockTests
           CODE_SIGNING_ALLOWED=NO
+      - name: Unit tests on macOS
+        run: >
+          xcodebuild test -project TheBlock.xcodeproj -scheme TheBlock
+          -destination 'platform=macOS'
+          -only-testing:TheBlockTests
+          CODE_SIGNING_ALLOWED=NO
+
+  ui-tests:
+    name: UI tests
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check for the iOS 26.2 simulator runtime
+        run: .github/scripts/require-ios-runtime.sh
+      # Pinned to iOS 26.2 (the runtime the tests were written on) so the result does not move when
+      # the runner image changes its newest iOS. The bare device name resolves to 26.5.
+      # The accessibility audit has its own job below.
+      - name: UI tests on iPhone 17 Simulator (iOS 26.2)
+        run: >
+          xcodebuild test -project TheBlock.xcodeproj -scheme TheBlock
+          -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.2'
+          -only-testing:TheBlockUITests
+          -skip-testing:TheBlockUITests/BidFlowUITests/testBidScreensPassAccessibilityAudit
+          -resultBundlePath "$RUNNER_TEMP/UITests.xcresult"
+          CODE_SIGNING_ALLOWED=NO
+      - name: Upload UI test results
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-tests-xcresult
+          path: ${{ runner.temp }}/UITests.xcresult
+          retention-days: 7
+
+  accessibility-audit:
+    name: Accessibility audit
+    runs-on: macos-26
+    timeout-minutes: 30
+    # Informational: the audit's results depend on how the runner renders text and glass, and it has
+    # reported different issues on identical code. It never blocks the PR.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check for the iOS 26.2 simulator runtime
+        run: .github/scripts/require-ios-runtime.sh
+      - name: Accessibility audit on iPhone 17 Simulator (iOS 26.2)
+        run: >
+          xcodebuild test -project TheBlock.xcodeproj -scheme TheBlock
+          -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.2'
+          -only-testing:TheBlockUITests/BidFlowUITests/testBidScreensPassAccessibilityAudit
+          -resultBundlePath "$RUNNER_TEMP/AuditTests.xcresult"
+          CODE_SIGNING_ALLOWED=NO
+      - name: Upload audit results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: accessibility-audit-xcresult
+          path: ${{ runner.temp }}/AuditTests.xcresult
+          retention-days: 7

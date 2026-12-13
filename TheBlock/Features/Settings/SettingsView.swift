@@ -156,10 +156,11 @@ struct SettingsView: View {
         } message: {
             Text(AuctionStore.restartFailedMessage)
         }
-        .confirmationDialog(
+        // An alert, not a confirmationDialog: on iOS 26 a dialog drops its Cancel button, which leaves
+        // VoiceOver and keyboard users no explicit way out. An alert always shows Cancel.
+        .alert(
             "Restart demo auctions?",
             isPresented: Binding(get: { pendingRival != nil }, set: { if !$0 { pendingRival = nil } }),
-            titleVisibility: .visible,
             presenting: pendingRival
         ) { rival in
             Button("Restart", role: .destructive) {
