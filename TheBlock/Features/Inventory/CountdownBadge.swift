@@ -6,12 +6,20 @@ import SwiftUI
 struct CountdownBadge: View {
     let state: LotState
     @Environment(AuctionStore.self) private var store
+    @ScaledMetric(relativeTo: .caption) private var ringSize: CGFloat = 16
 
     var body: some View {
         switch state.phase {
         case .live(let endsAt, _):
             let left = endsAt.timeIntervalSince(store.now)
-            StatusBadge(kind: state.statusKind, detail: CountdownFormat.short(left), spokenDetail: CountdownFormat.spoken(left))
+            HStack(spacing: 6) {
+                // In the last five minutes a small ring drains beside the badge. Calm rows have none.
+                if CountdownUrgency.of(remaining: left) != .calm {
+                    CountdownRing(remaining: left, showsTicks: false, lineWidth: 2.5)
+                        .frame(width: ringSize, height: ringSize)
+                }
+                StatusBadge(kind: state.statusKind, detail: CountdownFormat.short(left), spokenDetail: CountdownFormat.spoken(left))
+            }
         case .upcoming(let startsAt):
             let until = startsAt.timeIntervalSince(store.now)
             StatusBadge(kind: .upcoming, detail: "in \(CountdownFormat.short(until))", spokenDetail: "in \(CountdownFormat.spoken(until))")

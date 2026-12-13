@@ -1,0 +1,98 @@
+import AuctionKit
+import Foundation
+import Testing
+@testable import TheBlock
+
+private let us = Locale(identifier: "en_US")
+
+@Suite("Motion models")
+@MainActor
+struct MotionTests {
+    // MARK: Idea 1, the price tag
+
+    @Test func onlyARiseGetsATag() {
+        #expect(PriceTag.between(34_000, 34_500) == PriceTag(delta: 500))
+        #expect(PriceTag.between(34_000, 34_500)?.text(locale: us) == "+$500 · just now")
+        // First look, no change, or a drop (a reset, a new list): no tag.
+        #expect(PriceTag.between(nil, 34_500) == nil)
+        #expect(PriceTag.between(34_500, 34_500) == nil)
+        #expect(PriceTag.between(34_500, 20_000) == nil)
+    }
+
+    // MARK: Idea 3, the countdown's form
+
+    @Test func theCountdownTightensInSteps() {
+        #expect(CountdownUrgency.of(remaining: 2 * 3_600) == .calm)
+        #expect(CountdownUrgency.of(remaining: 5 * 60) == .calm)
+        #expect(CountdownUrgency.of(remaining: 5 * 60 - 1) == .endingSoon)
+        #expect(CountdownUrgency.of(remaining: 60) == .endingSoon)
+        #expect(CountdownUrgency.of(remaining: 59.5) == .finalMinute)
+        #expect(CountdownUrgency.of(remaining: 0) == .finalMinute)
+    }
+
+    @Test func theRingAndTicksDrainWithTheClock() {
+        #expect(CountdownUrgency.ringFraction(remaining: 300) == 1)
+        #expect(CountdownUrgency.ringFraction(remaining: 150) == 0.5)
+        #expect(CountdownUrgency.ringFraction(remaining: -3) == 0)
+        #expect(CountdownUrgency.ticksLeft(remaining: 60) == 60)
+        #expect(CountdownUrgency.ticksLeft(remaining: 47.2) == 48)
+        #expect(CountdownUrgency.ticksLeft(remaining: 0) == 0)
+        #expect(CountdownUrgency.ticksLeft(remaining: 400) == 60)
+    }
+
+    @Test func voiceOverHearsTheLastMinuteInTenSecondSteps() {
+        let now = Date(timeIntervalSinceReferenceDate: 0)
+        #expect(CountdownUrgency.spoken(until: now.addingTimeInterval(48), now: now) == "40 seconds")
+        #expect(CountdownUrgency.spoken(until: now.addingTimeInterval(41), now: now) == "40 seconds")
+        #expect(CountdownUrgency.spoken(until: now.addingTimeInterval(9), now: now) == "less than 10 seconds")
+        // Above a minute it keeps naming minutes, so it changes once a minute.
+        #expect(CountdownUrgency.spoken(until: now.addingTimeInterval(4 * 60 + 12), now: now) == "4 minutes")
+    }
+
+    // MARK: Idea 8, the reserve moment
+
+    @Test func theReserveMomentIsOnlyForCarsTheBuyerBidOn() throws {
+        // The test car's reserve is $30,000.
+        let vehicle = try bidTestVehicle(current: 28_000, buyNow: nil)
+        let at = bidTestState(vehicle).window.startsAt.addingTimeInterval(3600)
+        let low = BuyerAction.bid(vehicleID: vehicle.id, amount: 28_100, at: at)
+        let high = BuyerAction.bid(vehicleID: vehicle.id, amount: 30_000, at: at)
+        let untouched = bidTestState(vehicle, at: at)
+        let bidBelow = bidTestState(vehicle, actions: [low], at: at.addingTimeInterval(1))
+        let bidAbove = bidTestState(vehicle, actions: [high], at: at.addingTimeInterval(1))
+        #expect(bidBelow.reserveStatus == .notMet)
+        #expect(bidAbove.reserveStatus == .met)
+        #expect(ReserveLock.isMetMoment(from: untouched, to: bidAbove))
+        #expect(ReserveLock.isMetMoment(from: bidBelow, to: bidAbove))
+        #expect(!ReserveLock.isMetMoment(from: bidAbove, to: bidAbove))
+        #expect(!ReserveLock.isMetMoment(from: bidAbove, to: bidBelow))
+        #expect(!ReserveLock.isMetMoment(from: untouched, to: bidBelow))
+    }
+
+    @Test func theLockIsClosedUntilTheReserveIsMet() {
+        #expect(ReserveLock.symbol(for: .notMet) == "lock.fill")
+        #expect(ReserveLock.symbol(for: .met) == "lock.open.fill")
+        #expect(ReserveLock.symbol(for: .noReserve) != ReserveLock.symbol(for: .notMet))
+    }
+
+    @Test func aBidThatMeetsTheReserveSaysSoInItsResult() throws {
+        let vehicle = try bidTestVehicle(current: 29_900, buyNow: nil)
+        let at = bidTestState(vehicle).window.startsAt.addingTimeInterval(3600)
+        let action = BuyerAction.bid(vehicleID: vehicle.id, amount: 30_000, at: at)
+        let receipt = BidReceipt(action: action, lot: bidTestState(vehicle, actions: [action], at: at.addingTimeInterval(1)))
+        let crossed = BidCopy.successBanner(for: receipt, request: .bid(amount: 30_000), reserveWasMet: false, locale: us)
+        #expect(crossed.message == "Bid placed. You're winning at $30,000. Reserve met: this car will sell.")
+        let already = BidCopy.successBanner(for: receipt, request: .bid(amount: 30_000), reserveWasMet: true, locale: us)
+        #expect(already.message == "Bid placed. You're winning at $30,000.")
+    }
+
+    // MARK: Idea 2, the button is the status
+
+    @Test func theButtonSaysWhatWasSentAndWhatHappened() throws {
+        let won = BidResultBanner(kind: .success, message: "", bidAmount: 34_500)
+        let placed = BidResultBanner(kind: .success, message: "", bidAmount: nil)
+        #expect(BidCopy.confirmedTitle(for: .bid(amount: 34_500), banner: won, locale: us) == "You're winning at $34,500")
+        #expect(BidCopy.confirmedTitle(for: .bid(amount: 34_500), banner: placed, locale: us) == "Bid placed at $34,500")
+        #expect(BidCopy.confirmedTitle(for: .buyNow, banner: placed, locale: us) == "You bought it")
+    }
+}

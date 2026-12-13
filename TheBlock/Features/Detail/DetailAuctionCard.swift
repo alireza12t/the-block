@@ -46,7 +46,7 @@ struct DetailAuctionCard: View {
 
     @ViewBuilder private var clock: some View {
         switch state.phase {
-        case .live(let endsAt, _): DetailCountdown(prefix: "Ends in", target: endsAt)
+        case .live(let endsAt, _): DetailCountdown(prefix: "Ends in", target: endsAt, showsRing: true)
         case .upcoming(let startsAt): DetailCountdown(prefix: "Opens in", target: startsAt)
         case .ended: EmptyView()
         }
@@ -116,19 +116,29 @@ struct DetailAuctionCard: View {
 }
 
 /// "Ends in 12m 40s". The only view in the detail screen that reads the once-a-second clock.
+/// A live lot's countdown tightens as it runs out: a ring in the last five minutes, a bezel of
+/// ticks in the last minute. It never flashes.
 struct DetailCountdown: View {
     let prefix: String
     let target: Date
+    var showsRing = false
     @Environment(AuctionStore.self) private var store
+    @ScaledMetric(relativeTo: .headline) private var ringSize: CGFloat = 26
 
     var body: some View {
         let now = store.now
-        Text("\(prefix) \(DetailCopy.remaining(until: target, now: now))")
-            .font(.headline.monospacedDigit())
-            .foregroundStyle(BlockColor.ink)
-            .accessibilityLabel("\(prefix) \(DetailCopy.spokenRemaining(until: target, now: now))")
-            .accessibilityAddTraits(.updatesFrequently)
-            .accessibilityIdentifier("detail.countdown")
+        let left = target.timeIntervalSince(now)
+        HStack(spacing: 8) {
+            if showsRing, CountdownUrgency.of(remaining: left) != .calm {
+                CountdownRing(remaining: left).frame(width: ringSize, height: ringSize)
+            }
+            Text("\(prefix) \(DetailCopy.remaining(until: target, now: now))")
+                .font(.headline.monospacedDigit())
+                .foregroundStyle(BlockColor.ink)
+                .accessibilityLabel("\(prefix) \(CountdownUrgency.spoken(until: target, now: now))")
+                .accessibilityAddTraits(.updatesFrequently)
+                .accessibilityIdentifier("detail.countdown")
+        }
     }
 }
 
