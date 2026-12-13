@@ -19,6 +19,9 @@ enum BrowsingView: String, CaseIterable, Sendable {
 ///     -resetWelcome                forget the saved welcome answer, so the welcome screen shows
 ///     -resetSettings               forget the saved network profile and other bidders default
 ///     -sendingHoldMs 3000          how long "Placing bid…" stays up (default 600)
+///     -noAutoRetry                 a failed first load waits for the Retry button instead of trying again by itself
+///     -failFirstLoads 1            the first N loads fail as if the server didn't answer
+///     -failPhotos                  every photo fails to load, so the paint chips and "Photo unavailable" show
 struct LaunchConfiguration: Equatable, Sendable {
     var networkProfile: NetworkProfile?
     var rivalEnabled: Bool?
@@ -28,6 +31,9 @@ struct LaunchConfiguration: Equatable, Sendable {
     var resetWelcome = false
     var resetSettings = false
     var sendingHoldMs: Int?
+    var noAutoRetry = false
+    var failFirstLoads = 0
+    var failPhotos = false
 
     init() {}
 
@@ -50,6 +56,9 @@ struct LaunchConfiguration: Equatable, Sendable {
         resetWelcome = arguments.contains("-resetWelcome")
         resetSettings = arguments.contains("-resetSettings")
         sendingHoldMs = value(after: "-sendingHoldMs").flatMap(Int.init)
+        noAutoRetry = arguments.contains("-noAutoRetry")
+        failFirstLoads = value(after: "-failFirstLoads").flatMap(Int.init) ?? 0
+        failPhotos = arguments.contains("-failPhotos")
         #endif
     }
 

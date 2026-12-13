@@ -28,6 +28,26 @@ enum CountdownFormat {
     }
 }
 
+/// The reserve's symbol everywhere: a closed lock until it is met, then an open one. The shape and
+/// the words carry it, so the green is never the only signal.
+enum ReserveLock {
+    static func symbol(for status: ReserveStatus) -> String {
+        switch status {
+        case .met: "lock.open.fill"
+        case .notMet: "lock.fill"
+        case .noReserve: "minus.circle"
+        }
+    }
+
+    /// Spoken once when a car the buyer bid on crosses its reserve.
+    static let metAnnouncement = "Reserve met. This car will sell."
+
+    /// Whether a change from `old` to `new` is the moment the reserve was met, on a car the buyer bid on.
+    static func isMetMoment(from old: LotState, to new: LotState) -> Bool {
+        old.vehicleID == new.vehicleID && old.reserveStatus == .notMet && new.reserveStatus == .met && new.hasBuyerBid
+    }
+}
+
 /// Where a buyer stands on a lot, for the small second badge on a row.
 extension LotState {
     var buyerStatus: StatusKind? {
@@ -95,7 +115,10 @@ struct LotRowContent: Equatable {
         }
     }
 
-    var price: String { AuctionFormat.price(state.currentBid ?? state.startingBid, locale: locale) }
+    var price: String { AuctionFormat.price(priceAmount, locale: locale) }
+
+    /// The number behind `price`, for the rolling price.
+    var priceAmount: Int { state.currentBid ?? state.startingBid }
 
     var bids: String {
         if state.isBought { return DetailCopy.boughtWithBuyNow }
@@ -127,13 +150,7 @@ struct LotRowContent: Equatable {
         }
     }
 
-    var reserveSymbol: String {
-        switch state.reserveStatus {
-        case .met: "checkmark.circle.fill"
-        case .notMet: "circle"
-        case .noReserve: "minus.circle"
-        }
-    }
+    var reserveSymbol: String { ReserveLock.symbol(for: state.reserveStatus) }
 
     /// "Salvage title" or "Rebuilt title". Nil for a clean title.
     var titleWarning: String? {

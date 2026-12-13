@@ -42,8 +42,11 @@ struct LotListRow: View {
     let layout: RowLayout
     let photoSize: CGSize?
     let reloadToken: Int
+    /// A short tint after the row moved or joined (the inventory's updates pill).
+    var isHighlighted = false
 
     @Environment(AuctionStore.self) private var store
+    @Environment(\.lotZoomNamespace) private var zoomNamespace
 
     var body: some View {
         let row = LotRow(
@@ -55,7 +58,9 @@ struct LotListRow: View {
         Group {
             switch mode {
             case .push(let open):
-                Button { open(vehicle.id) } label: { row }.buttonStyle(.plain)
+                Button { open(vehicle.id) } label: { row }
+                    .buttonStyle(.plain)
+                    .lotZoomSource(id: vehicle.id, in: zoomNamespace)
             case .select:
                 row
             }
@@ -68,6 +73,34 @@ struct LotListRow: View {
     /// The system highlight sits under the row background, so a selected row gets its own tint.
     private var background: Color {
         if case .select(let selection) = mode, selection.wrappedValue == vehicle.id { return BlockColor.accent.opacity(0.18) }
+        if isHighlighted { return BlockColor.accent.opacity(0.10) }
         return BlockColor.surface
+    }
+}
+
+extension EnvironmentValues {
+    /// Where a pushed lot zooms from: the row the buyer tapped. One per navigation stack. Nil in the split view.
+    @Entry var lotZoomNamespace: Namespace.ID?
+}
+
+extension View {
+    /// Marks a row as the place its lot's detail grows out of (iPhone, iOS 18 and later).
+    @ViewBuilder func lotZoomSource(id: Vehicle.ID, in namespace: Namespace.ID?) -> some View {
+        #if os(iOS)
+        if let namespace { matchedTransitionSource(id: id, in: namespace) } else { self }
+        #else
+        self
+        #endif
+    }
+
+    /// The detail grows out of the tapped row and shrinks back into it on the way back, or with a
+    /// swipe down. The system turns the zoom into a crossfade with Reduce Motion on. Off for a lot
+    /// that wasn't opened from its row (the outbid banner's View), which gets the plain push.
+    @ViewBuilder func lotZoomDestination(id: Vehicle.ID, in namespace: Namespace.ID, enabled: Bool = true) -> some View {
+        #if os(iOS)
+        if enabled { navigationTransition(.zoom(sourceID: id, in: namespace)) } else { self }
+        #else
+        self
+        #endif
     }
 }

@@ -5,6 +5,8 @@ import SwiftUI
 struct DetailPhotoGallery: View {
     let urls: [URL]
     let title: String
+    /// The listed exterior colour, for the tile while a photo loads.
+    var paint: String?
     /// Change to load photos again, for example when the connection comes back.
     let reloadToken: Int
     /// Width over height. Wider than 4:3 keeps the photo short when the screen has little height.
@@ -21,7 +23,7 @@ struct DetailPhotoGallery: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 0) {
                     if urls.isEmpty {
-                        PhotoPlaceholder()
+                        PhotoPlaceholder(paint: paint)
                             .frame(width: width, height: proxy.size.height)
                             .accessibilityLabel("No photos for \(title)")
                     }
@@ -29,6 +31,8 @@ struct DetailPhotoGallery: View {
                         VehiclePhoto(
                             url: url,
                             size: CGSize(width: width, height: proxy.size.height),
+                            paint: paint,
+                            offersRetry: true,
                             accessibilityText: "Photo \(index + 1) of \(urls.count), \(title)",
                             reloadToken: reloadToken
                         )

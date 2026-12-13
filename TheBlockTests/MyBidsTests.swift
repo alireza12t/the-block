@@ -201,6 +201,8 @@ struct MyBidsTests {
         #expect(alert.vehicleID == vehicle.id)
         #expect(alert.message == "You've been outbid on \(vehicle.year) \(vehicle.make) \(vehicle.model). Current bid $34,200.")
         #expect(!alert.message.contains("\u{2014}") && !alert.message.contains("\u{2013}"))
+        // The short form for the biggest text sizes keeps the name and the price.
+        #expect(alert.shortMessage == "Outbid on \(vehicle.year) \(vehicle.make) \(vehicle.model). Now $34,200.")
     }
 
     @Test func onlyTheBuyersEndedLotsAreAnnounced() async throws {

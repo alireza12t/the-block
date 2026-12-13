@@ -144,7 +144,10 @@ struct BidReasonLine: View {
     }
 }
 
-/// Cancel and the confirm button. The confirm button is a spinner and words while sending.
+/// Cancel and the confirm button. The confirm button is the status: it narrows to a spinner and the
+/// amount while sending, shows the result with a check before the sheet closes, and shakes once when
+/// the bid comes back refused (with the next valid amount already on it). With Reduce Motion the
+/// words crossfade, nothing narrows or moves, and the haptics stay.
 struct BidConfirmRow: View {
     let confirmTitle: String
     let sendingTitle: String
@@ -152,8 +155,14 @@ struct BidConfirmRow: View {
     let canConfirm: Bool
     let confirmSymbol: String?
     let confirmIdentifier: String
+    /// The result, shown on the button for a moment before the sheet closes.
+    var confirmation: String?
+    /// Changes each time a request comes back without placing anything.
+    var failureID: UUID?
     let onConfirm: () -> Void
     let onCancel: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -170,23 +179,76 @@ struct BidConfirmRow: View {
             .accessibilityIdentifier("bid.cancel")
     }
 
+    /// Waiting on the answer, with nothing to show yet.
+    private var isWaiting: Bool { isSending && confirmation == nil }
+
     private var confirm: some View {
         Button(action: onConfirm) {
-            if isSending {
-                HStack(spacing: 10) {
-                    ProgressView().tint(BlockColor.onAccent)
-                    Text(sendingTitle)
+            Group {
+                if let confirmation {
+                    HStack(spacing: 8) {
+                        // Draws on with iOS and macOS 26, appears with 18. Plain with Reduce Motion.
+                        if reduceMotion {
+                            check
+                        } else {
+                            check.transition(.symbolEffect(.appear))
+                        }
+                        Text(confirmation)
+                    }
+                } else if isSending {
+                    HStack(spacing: 10) {
+                        ProgressView().tint(BlockColor.onAccent)
+                        Text(sendingTitle)
+                    }
+                } else if let confirmSymbol {
+                    Label(confirmTitle, systemImage: confirmSymbol)
+                } else {
+                    Text(confirmTitle)
                 }
-            } else if let confirmSymbol {
-                Label(confirmTitle, systemImage: confirmSymbol)
-            } else {
-                Text(confirmTitle)
             }
+            .transition(.opacity)
         }
         .buttonStyle(SheetButtonStyle(prominent: true, showsAsBusy: isSending))
         .keyboardShortcut(.defaultAction)
         .disabled(isSending || !canConfirm)
+        // The button pulls in while it waits, then springs back out with the result.
+        .padding(.horizontal, isWaiting && !reduceMotion ? 18 : 0)
+        .animation(reduceMotion ? Motion.quick : Motion.standard, value: isWaiting)
+        .animation(Motion.choose(Motion.emphasis, reduceMotion: reduceMotion), value: confirmation)
+        .animation(Motion.quick, value: confirmTitle)
+        .modifier(Nudge(trigger: failureID, isEnabled: !reduceMotion))
         .accessibilityIdentifier(confirmIdentifier)
+    }
+}
+
+extension BidConfirmRow {
+    fileprivate var check: some View {
+        Image(systemName: "checkmark.circle.fill")
+            .symbolDraw()
+            .accessibilityHidden(true)
+    }
+}
+
+/// One short sideways shake (4 points right, left, right, back) when `trigger` changes. Off with Reduce Motion.
+private struct Nudge<Trigger: Equatable>: ViewModifier {
+    let trigger: Trigger
+    let isEnabled: Bool
+
+    func body(content: Content) -> some View {
+        if isEnabled {
+            content.keyframeAnimator(initialValue: CGFloat.zero, trigger: trigger) { view, x in
+                view.offset(x: x)
+            } keyframes: { _ in
+                KeyframeTrack {
+                    CubicKeyframe(4, duration: 0.06)
+                    CubicKeyframe(-4, duration: 0.09)
+                    CubicKeyframe(4, duration: 0.09)
+                    CubicKeyframe(0, duration: 0.07)
+                }
+            }
+        } else {
+            content
+        }
     }
 }
 
@@ -227,13 +289,18 @@ struct BidResultBannerView: View {
     let banner: BidResultBanner
     let onDismiss: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: isSuccess ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .font(.title3)
-                .foregroundStyle(isSuccess ? BlockColor.onAccent : BlockColor.warnText)
-                .symbolDraw(isEnabled: isSuccess)
-                .accessibilityHidden(true)
+            // At the accessibility sizes the icon gives its width to the words, so the banner stays shorter.
+            if !typeSize.isAccessibilitySize {
+                Image(systemName: isSuccess ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .font(.title3)
+                    .foregroundStyle(isSuccess ? BlockColor.onAccent : BlockColor.warnText)
+                    .symbolDraw(isEnabled: isSuccess)
+                    .accessibilityHidden(true)
+            }
             Text(banner.message)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(isSuccess ? BlockColor.onAccent : BlockColor.warnInk)

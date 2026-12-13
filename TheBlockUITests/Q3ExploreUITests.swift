@@ -29,10 +29,10 @@ final class Q3ExploreUITests: XCTestCase {
                 if failures == 1 { Q3.shot("\(profile)-load-failed") }
                 // Retry until it loads.
                 var retries = 0
-                while app.buttons["Retry"].exists && retries < 8 {
-                    app.buttons["Retry"].tap()
+                while app.buttons["inventory.retry"].exists && retries < 8 {
+                    app.buttons["inventory.retry"].tap()
                     retries += 1
-                    _ = self.eventually(4) { app.inventoryList.exists || !app.buttons["Retry"].exists || app.staticTexts["Couldn't load auctions"].exists }
+                    _ = self.eventually(4) { app.inventoryList.exists || !app.buttons["inventory.retry"].exists || app.staticTexts["Couldn't load auctions"].exists }
                     RunLoop.current.run(until: Date().addingTimeInterval(1.5))
                 }
                 Q3.note("\(profile) launch \(i): load failed, retried \(retries) time(s), list shows now: \(app.inventoryList.exists)")
@@ -724,7 +724,7 @@ final class Q3ExploreUITests: XCTestCase {
         app.launch()
         var tries = 0
         while !app.inventoryList.waitForExistence(timeout: 6) && tries < 8 {
-            if app.buttons["Retry"].exists { app.buttons["Retry"].tap() }
+            if app.buttons["inventory.retry"].exists { app.buttons["inventory.retry"].tap() }
             tries += 1
         }
         XCTAssertTrue(app.inventoryList.exists)
@@ -796,7 +796,7 @@ final class Q3ExploreUITests: XCTestCase {
         again.launch()
         var attempts = 0
         while !again.inventoryList.waitForExistence(timeout: 5) && attempts < 8 {
-            if again.buttons["Retry"].exists { Q3.note("profile after relaunch: first load failed, Retry shown"); Q3.shot("profile-after-relaunch-load-failed"); again.buttons["Retry"].tap() }
+            if again.buttons["inventory.retry"].exists { Q3.note("profile after relaunch: first load failed, Retry shown"); Q3.shot("profile-after-relaunch-load-failed"); again.buttons["inventory.retry"].tap() }
             attempts += 1
         }
         XCTAssertTrue(again.inventoryList.exists)
