@@ -159,6 +159,7 @@ Known issues:
 - More polish on the small findings left in the QA report.
 - Performance numbers on a real device, and a run on macOS 15 and 26.
 - A recorded VoiceOver pass on every screen.
+- A second pass on the SF Symbols 7 effects. What ships is a first pass: a check that draws in, a lock that opens, an outbid wiggle and a breathing LIVE icon. With more time I would use them more deliberately: Variable Draw for progress like time left (the stock hourglass and timer symbols have no draw data, so that needs a custom symbol), richer Draw On reveals, and fewer, better placed effects.
 
 ## Extras
 
