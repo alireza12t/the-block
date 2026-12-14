@@ -2,9 +2,114 @@
 
 A native SwiftUI auction app for dealers who buy cars. It runs on iPhone, iPad and Mac from one codebase. You browse 200 vehicles, judge a car, place a bid, get outbid by a simulated rival, buy now, and track it all in My bids.
 
+<a href="docs/design-system/demo.mp4"><img src="docs/design-system/demo.gif" width="300" alt="Demo: browse the list, open lot B-0040, place a bid, get outbid by the simulated rival, then open My bids"></a>
+
+Demo on an iPhone 17 simulator (iOS 26.2): browse, search B-0040, bid, the rival outbids, then My bids. [MP4 version](docs/design-system/demo.mp4).
+
 The original challenge text is in [docs/CHALLENGE.md](docs/CHALLENGE.md).
 
 Version 1.0.0 (1).
+
+## Design system
+
+The app should look like a stock Apple app that knows about car auctions. System fonts, system controls and SF Symbols do most of the work. On top of that sit a small set of color tokens, one status badge, a few motion tokens and a short list of accessibility rules. Every state has an icon and a word, so color is never the only signal. The look was drawn first as mockups on a design canvas (sources in [docs/mockups/source](docs/mockups/source)), then built, then checked in QA rounds with screenshots.
+
+**Color.** 22 named colors in `Assets.xcassets`, each with a light and a dark value, wrapped in `BlockColor`. The token board below is the source. Text is at least 4.5:1 against its own fill, and control borders at least 3:1. Pairs that are easy to mix up (Live and Ending soon, Winning and Outbid) also differ in fill style or lightness.
+
+| Token | Light | Dark | Used for |
+|---|---|---|---|
+| Accent | `#0B5FD3` | `#5AA2FF` | Links, primary buttons, the filled Winning, Won and Bought badges |
+| LiveFill / OnLive | `#14532D` / white | `#166534` / white | Live badge |
+| EndingSoonFill / OnEndingSoon | `#FBBF24` / `#111827` | same | Ending soon, under 5 minutes left |
+| UpcomingFill / OnUpcoming | `#E0E7FF` / `#312E81` | `#27306B` / `#DDE3FF` | Upcoming badge |
+| EndedInk | `#374151` | `#AEAEB2` | Ended badge, outline only |
+| WarnFill / WarnInk / WarnLine | `#FFF7ED` / `#7C2D12` / `#B45309` | `#2A1F0A` / `#FBBF24` / `#7C5A12` | Outbid badge and warnings |
+| WarnText | `#92400E` | `#FBBF24` | Inline warnings like "Salvage title" |
+| ReserveMet | `#15803D` | `#4ADE80` | Reserve met |
+| Ink / Ink2 | `#111827` / `#4B5563` | `#F5F5F7` / `#AEAEB2` | Primary and secondary text |
+| ControlBorder | `#8E8E93` | `#6E6E73` | Chip outlines, 3:1 on the surface |
+
+Background, Surface, Field, PhotoTile and Hairline fill out the set.
+
+**Type.** System text styles only (`.subheadline`, `.footnote`, `.body`, `.headline`, `.title`), so Dynamic Type and Bold Text work everywhere, up to the largest accessibility sizes. Prices and times use monospaced digits so they don't jump when they change.
+
+**Spacing and shape.** No custom spacing scale. Padding sits on the system rhythm (mostly 8, 12, 16 pt), cards use continuous rounded rectangles (mostly 12 and 14 pt radius), and touch targets are at least 44 pt.
+
+**Liquid Glass.** Glass goes on controls only, never on prices, specs or status text. The tab bar, toolbars, search field and sheets are stock SwiftUI, so they get Liquid Glass from the system on iOS and macOS 26 and their usual look on iOS 18 and macOS 15. The two custom bars, the bid bar on a lot and the "updates waiting" pill on the list, use `glassBar()` in `Modifiers.swift`: Liquid Glass on 26 and later, a regular material before. Reduce Transparency and Increase Contrast make glass solid through the system.
+
+**Motion.** Animations use the tokens in `Motion.swift`, and each one has a Reduce Motion answer that keeps the information.
+
+| Token | Value | Used for |
+|---|---|---|
+| `quick` | 150 ms snappy | Toggles, crossfades, and what Reduce Motion swaps to |
+| `standard` | 250 ms smooth | Rows, banners, the updates pill, skeleton to card |
+| `emphasis` | 450 ms spring, bounce 0.2 | One per screen: the bid result, the reserve lock, the photo zoom |
+| `ambient` | 1.4 s | The skeleton sweep only, stops when the list loads |
+| `roll` / `photoFade` / `clockStep` | 300 ms / 200 ms / 1 s linear | Price digits rolling, a photo fading in, the countdown ring |
+
+SF Symbols effects are small: a checkmark draws on (iOS and macOS 26 only, a plain symbol before), the outbid warning bounces once, the Live dot pulses, and the status icon swaps with a replace effect. All of them stay still with Reduce Motion.
+
+**Haptics.** Only for the buyer's own outcomes: success when a bid or Buy now goes through, warning on outbid, error on a rejected request, and one light tap when the reserve is met on a car you bid on. Haptics stay on with Reduce Motion, since they are not motion.
+
+**Accessibility rules.** One VoiceOver element per row with a full-words label. The countdown label changes once a minute, not every second. Outbid and bid placed are announced once, and focus moves to the result banner. The bid stepper is adjustable with a swipe. Photos ignore Smart Invert. The full list is in [docs/DESIGN-CHECKLIST.md](docs/DESIGN-CHECKLIST.md).
+
+<img src="docs/design-system/tokens.png" width="640" alt="Color token board: each status in light and dark, with its contrast ratio">
+
+The token board, rendered from the data in [Tokens.dc.html](docs/mockups/source/Tokens.dc.html). The number on each swatch is its WCAG contrast ratio. The Error row has no asset of its own.
+
+### Modules
+
+| Module | What it owns |
+|---|---|
+| **AuctionKit** (local Swift package) | Plain Swift with its own tests, no UI. |
+| `Vehicle`, `VehicleLoader` | The vehicle model and loading the bundled JSON. |
+| `BidRules`, `AuctionDesk` | Minimum bid, $100 steps, Buy now rules, and judging a request when it arrives. |
+| `LotState` | One lot's phase, leader, reserve status and ended outcome. |
+| `RivalBidder` | The fake other dealer: deterministic, seeded by lot, with a ceiling. |
+| `InventoryQuery` | Search, filter and sort for the list, as a pure function. |
+| `SimulatedAuctionService` | The fake server: random delays, failures, network profiles. |
+| `AuctionBackend` (actor), `BuyerLedger` | Owns the buyer's bids, checks each one, and saves the ledger before the change it records. |
+| `AuctionSchedule`, `AuctionClock` | Shifting the data's times to now, and a clock tests can freeze. |
+| **Store** | `AuctionStore` is the one source of truth for the screens. `LedgerStore` reads and writes the ledger file. `NetworkMonitor` wraps `NWPathMonitor`. `SavedSettings` holds the Settings choices. |
+| **Shell** | `AppShell`: tabs on iPhone, list and detail on iPad, sidebar on Mac. `OutbidBanner` shows each outbid once. `DetailSessions` keeps an open bid sheet across a layout change. |
+| **Features** | `Inventory` (list, rows, filters, skeleton, countdown badge), `Detail` (gallery, auction card, bid bar), `Bid` (`BidFlow`, bid sheet, Buy now sheet), `MyBids`, `Settings`, `Welcome`. |
+| **DesignSystem** | `BlockColor`, `Motion`, `StatusBadge`, `CountdownRing`, `RollingPrice`, `VehiclePhoto` with `PaintChip` and `ImagePipeline`, the offline and notice banners in `Banners.swift`, and the glass and symbol modifiers in `Modifiers.swift`. |
+
+### States
+
+Most shots below are from the current build on an iPhone 17 simulator (iOS 26.2), taken by the exploration UI tests in `TheBlockUITests` (`QMotionExploreUITests` and `DesignSystemShotsUITests`) with the DEBUG launch flags in [LaunchConfiguration.swift](TheBlock/App/LaunchConfiguration.swift). The offline, dark, large text and iPad shots are from the last QA rounds ([docs/qa/shots](docs/qa/shots)), on earlier builds. Each of those captions says so.
+
+**Loading and lists**
+
+| Loading skeleton | Loaded list | Empty search | Load failed, retrying |
+|:-:|:-:|:-:|:-:|
+| <img src="docs/design-system/skeleton.png" width="200"> | <img src="docs/design-system/list.png" width="200"> | <img src="docs/design-system/empty-search.png" width="200"> | <img src="docs/design-system/load-failed.png" width="200"> |
+| Realistic network. Placeholder rows with a car outline until the list arrives. | Live tab, Comfortable rows, Ending soon badge. | "No matches" with a way out. | `-failFirstLoads 2`. Tries again by itself with a countdown. |
+
+**Bidding**
+
+| Bid sheet | Placing bid | Winning | Outbid |
+|:-:|:-:|:-:|:-:|
+| <img src="docs/design-system/bid-sheet.png" width="200"> | <img src="docs/design-system/placing-bid.png" width="200"> | <img src="docs/design-system/winning.png" width="200"> | <img src="docs/design-system/outbid.png" width="200"> |
+| Amount and confirm on one sheet. Stepper and +$ chips. | Stays up at least 600 ms. | The button turns into the result. | Rival answers. Banner on top, price rolls, `+$100 · just now`. |
+
+| Reserve met | Won, in My bids | Offline lot | Photo unavailable |
+|:-:|:-:|:-:|:-:|
+| <img src="docs/design-system/reserve-met.png" width="200"> | <img src="docs/design-system/won-mybids.png" width="200"> | <img src="docs/design-system/offline-detail-se.png" width="200"> | <img src="docs/design-system/photo-unavailable.png" width="200"> |
+| A $10,400 bid on A-0003. The rival's answer meets the reserve. | B-0040 after it ended with the buyer on top. | Bidding paused, the lot still readable. iPhone SE, iOS 18.6, QA round. | `-failPhotos`. The outline stays, with a retry. |
+
+**Appearance and size** (QA rounds, iPhone 17)
+
+| Dark, loading | Dark, filters | Large text, list | Largest text, bid sheet |
+|:-:|:-:|:-:|:-:|
+| <img src="docs/design-system/dark-skeleton.png" width="200"> | <img src="docs/design-system/dark-filters.png" width="200"> | <img src="docs/design-system/large-text-list.png" width="200"> | <img src="docs/design-system/large-text-sheet.png" width="200"> |
+| Same tokens, dark values. | Filters sheet. | Accessibility 3. | Accessibility 5. |
+
+**iPad** (Q3 network QA round, iPad on iOS 26.2, earlier build)
+
+<img src="docs/design-system/ipad-offline.png" width="560">
+
+List and detail side by side, with Simulate offline on.
 
 ## How to Run
 
@@ -52,7 +157,7 @@ Use any simulator name you have installed if "iPhone 17" is missing. CI pins iOS
 
 ## Time Spent
 
-TODO(Alireza): confirm hours.
+About 2 calendar days from the brief to the wrap-up, but less than 1 day of my own working time. AI coding agents did most of the building and testing in parallel while I planned, reviewed and made the calls.
 
 [docs/WORKFLOW.md](docs/WORKFLOW.md) is a timestamped working log of the whole build, including how AI tools were used and which reviews failed. The plan ([docs/PLAN.md](docs/PLAN.md)) first aimed for 3 to 4 hours of scope. I chose to go past that for quality, and the cuts below are what kept it bounded.
 
@@ -93,17 +198,11 @@ Assumptions:
 
 | iPhone, inventory | iPhone, detail |
 |---|---|
-| <img src="docs/screenshots/task-07-ios26.png" width="300"> | <img src="docs/screenshots/task-08-detail-light.png" width="300"> |
+| <img src="docs/design-system/list.png" width="300"> | <img src="docs/design-system/detail.png" width="300"> |
 
 | iPhone, bid sheet | iPhone, outbid banner |
 |---|---|
-| <img src="docs/screenshots/task-09-bid-sheet.png" width="300"> | <img src="docs/screenshots/task-10-outbid-banner.png" width="300"> |
-
-| iPad | Mac |
-|---|---|
-| <img src="docs/qa/shots/q1m-fixes/Q1M-04-after.png" width="360"> | <img src="docs/screenshots/task-07-mac.png" width="480"> |
-
-Some of these screenshots come from earlier builds. The layout has changed a little since, mostly polish from QA.
+| <img src="docs/design-system/bid-sheet.png" width="300"> | <img src="docs/design-system/outbid.png" width="300"> |
 
 ## Notable Decisions
 
@@ -124,7 +223,7 @@ The full table, with who decided each one, is in [docs/DECISIONS.md](docs/DECISI
 ## Testing
 
 - **Package tests** (`swift test` in AuctionKit): bid rules, time normalization, rival, ledger, simulated backend, inventory query.
-- **App unit tests:** store, bid flow, copy, image pipeline, settings, motion, launch arguments. At the last log entry in [docs/WORKFLOW.md](docs/WORKFLOW.md): 196 package tests and 206 app unit tests, run on iOS 26.2, iOS 18.6 and macOS.
+- **App unit tests:** store, bid flow, copy, image pipeline, settings, motion, launch arguments. The code now has 198 package tests and 211 app unit tests. The runs on iOS 26.2, iOS 18.6 and macOS are logged in [docs/WORKFLOW.md](docs/WORKFLOW.md).
 - **UI tests:** welcome, bid and buy now, My bids, Settings, iPad layout, rotation, network failures, and the accessibility audit (`performAccessibilityAudit`).
 - **Devices:** iPhone 17 (iOS 26.2 and 27.2), iPhone SE 3rd gen (iOS 18.6), iPhone 17 Pro Max (iOS 26.2), iPad Pro 13-inch (iOS 26.2), iPad mini (iOS 18.6), and a Mac running macOS 27. Nothing was run on macOS 15 or 26, so the macOS 15 minimum is built but not run.
 - **QA rounds:** device QA on iPhone, iPad and Mac, an accessibility round, a network and edge case round, and a motion round. Findings, fixes and screenshots are in [docs/qa/QA-REPORT.md](docs/qa/QA-REPORT.md).
