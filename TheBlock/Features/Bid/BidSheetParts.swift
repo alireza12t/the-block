@@ -187,10 +187,9 @@ struct BidConfirmRow: View {
             Group {
                 if let confirmation {
                     HStack(spacing: 8) {
-                        // Draws on with iOS and macOS 26, appears with 18. Plain with Reduce Motion.
+                        // Appears with the words. The check that draws on is the banner's, once the
+                        // sheet has gone: the button is only up for 0.9 s. Plain with Reduce Motion.
                         if reduceMotion {
-                            check
-                        } else if #available(iOS 26, macOS 26, *) {
                             check
                         } else {
                             check.transition(.symbolEffect(.appear))
@@ -225,16 +224,8 @@ struct BidConfirmRow: View {
 
 extension BidConfirmRow {
     fileprivate var check: some View {
-        Image(systemName: checkSymbol)
-            .symbolDraw()
+        Image(systemName: "checkmark.circle.fill")
             .accessibilityHidden(true)
-    }
-
-    /// On iOS and macOS 26 the outline check, whose circle and tick visibly draw on. The filled one
-    /// only fades in, since its tick is a cut-out. Filled before 26, as it was.
-    private var checkSymbol: String {
-        if #available(iOS 26, macOS 26, *) { return "checkmark.circle" }
-        return "checkmark.circle.fill"
     }
 }
 
@@ -304,10 +295,12 @@ struct BidResultBannerView: View {
         HStack(alignment: .top, spacing: 10) {
             // At the accessibility sizes the icon gives its width to the words, so the banner stays shorter.
             if !typeSize.isAccessibilitySize {
-                Image(systemName: isSuccess ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .font(.title3)
+                Image(systemName: icon)
+                    .font(.title2)
                     .foregroundStyle(isSuccess ? BlockColor.onAccent : BlockColor.warnText)
-                    .symbolDraw(isEnabled: isSuccess)
+                    // The app's one Draw On: the ring, then the tick, once the sheet has gone and
+                    // the banner has settled. Again for each new banner.
+                    .symbolDraw(isEnabled: isSuccess, trigger: banner.id, delay: .milliseconds(550))
                     .accessibilityHidden(true)
             }
             Text(banner.message)
@@ -338,4 +331,12 @@ struct BidResultBannerView: View {
     }
 
     private var isSuccess: Bool { banner.kind == .success }
+
+    /// On iOS and macOS 26 the outline check, whose ring and tick have draw data and visibly draw on.
+    /// The filled one only fades in, since its tick is a cut-out. Filled before 26, as it was.
+    private var icon: String {
+        guard isSuccess else { return "exclamationmark.triangle.fill" }
+        if #available(iOS 26, macOS 26, *) { return "checkmark.circle" }
+        return "checkmark.circle.fill"
+    }
 }

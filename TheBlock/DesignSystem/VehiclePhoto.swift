@@ -27,7 +27,7 @@ struct VehiclePhoto: View {
 
     var body: some View {
         ZStack {
-            PhotoPlaceholder(paint: paint)
+            PhotoPlaceholder(paint: paint, isLoading: isLoading)
             if let image = loaded ?? cachedImage {
                 Image(decorative: image.cgImage, scale: displayScale)
                     .resizable()
@@ -50,6 +50,10 @@ struct VehiclePhoto: View {
         }
         .task(id: RequestID(url: url, pixels: pixelSize, reload: reloadToken, retries: retries)) { await load() }
     }
+
+    /// Waiting on a photo that is on its way: the car on the chip breathes. Not once it failed (rows
+    /// show the bare chip then), and not for a car with no photo at all.
+    private var isLoading: Bool { url != nil && !failed && loaded == nil && cachedImage == nil }
 
     private var showsFailure: Bool { failed && offersRetry && loaded == nil && cachedImage == nil }
 
@@ -127,9 +131,11 @@ private struct PhotoFailed: View {
 }
 
 /// The tile from the mockups: a block with a car outline. Tinted with the car's listed colour when it
-/// is known (a paint chip), the neutral tile when not.
+/// is known (a paint chip), the neutral tile when not. While `isLoading` the car breathes slowly, so
+/// the chip reads as a photo on its way rather than the picture itself.
 struct PhotoPlaceholder: View {
     var paint: String?
+    var isLoading = false
 
     var body: some View {
         let chip = paint.flatMap(PaintChip.named)
@@ -139,6 +145,7 @@ struct PhotoPlaceholder: View {
                 Image(systemName: "car.side")
                     .font(.system(size: max(12, min(proxy.size.width, proxy.size.height) * 0.4), weight: .light))
                     .foregroundStyle(chip?.outline.color ?? BlockColor.ink2)
+                    .symbolLoading(isActive: isLoading)
             }
         }
     }

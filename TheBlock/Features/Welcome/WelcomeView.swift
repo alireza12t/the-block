@@ -124,7 +124,6 @@ private struct WelcomeChoiceCard: View {
                     if isSelected {
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundStyle(BlockColor.accent)
-                            .symbolDraw()
                     } else {
                         Image(systemName: "circle").foregroundStyle(BlockColor.controlBorder)
                     }

@@ -66,6 +66,16 @@ struct DetailAuctionCard: View {
     }
 
     private var price: some View {
+        HStack(alignment: .top, spacing: 12) {
+            priceText
+            Spacer(minLength: 0)
+            if state.reserveStatus != .noReserve {
+                PriceReserveLock(status: state.reserveStatus)
+            }
+        }
+    }
+
+    private var priceText: some View {
         VStack(alignment: .leading, spacing: 2) {
             RollingPrice(
                 label: DetailCopy.priceLabel(for: state),
@@ -151,9 +161,6 @@ private struct StandingBlock: View {
             Image(systemName: symbol)
                 .font(.title3)
                 .foregroundStyle(tint)
-                .symbolGradient()
-                // The check draws on each time the buyer takes the lead (iOS and macOS 26).
-                .symbolDraw(isEnabled: standing.tone == .winning, trigger: standing.tone)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(standing.headline).font(.headline).foregroundStyle(headlineColor)
@@ -199,8 +206,49 @@ private struct StandingBlock: View {
     }
 }
 
-/// The reserve in words, with a lock. When the reserve is met the lock opens once and the line
-/// rewrites; that is the screen's one emphasized moment for it. With Reduce Motion both swap at once.
+/// The reserve lock beside the price, where it is on screen without scrolling (the reserve line sits
+/// below the fold on a phone). When the reserve is met the shackle lifts with Magic Replace (iOS and
+/// macOS 26, down and up before), the screen's one moment for it. It waits a beat so it doesn't land
+/// on top of the price roll and the outbid banner's wiggle. With Reduce Motion it swaps at once.
+/// Hidden from VoiceOver: the reserve line below says the same in words, and a met reserve is announced.
+private struct PriceReserveLock: View {
+    let status: ReserveStatus
+    @State private var shown: ReserveStatus?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let current = shown ?? status
+        VStack(spacing: 2) {
+            Image(systemName: ReserveLock.symbol(for: current))
+                .font(.title)
+                .foregroundStyle(current == .met ? BlockColor.reserveMet : BlockColor.ink2)
+                .symbolGradient()
+                .contentTransition(lockTransition)
+                .frame(minWidth: 36, minHeight: 36)
+            Text(current == .met ? "Reserve met" : "Not met")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(current == .met ? BlockColor.reserveMet : BlockColor.ink2)
+                .contentTransition(reduceMotion ? .identity : .opacity)
+        }
+        .padding(.top, 4)
+        .accessibilityHidden(true)
+        .task(id: status) {
+            guard shown != nil, shown != status else { shown = status; return }
+            if status == .met, !reduceMotion { try? await Task.sleep(for: .milliseconds(1500)) }
+            if Task.isCancelled { return }
+            withAnimation(reduceMotion ? nil : Motion.emphasis) { shown = status }
+        }
+    }
+
+    private var lockTransition: ContentTransition {
+        if reduceMotion { return .identity }
+        if #available(iOS 26, macOS 26, *) { return .symbolEffect(.replace.magic(fallback: .downUp)) }
+        return .symbolEffect(.replace.downUp)
+    }
+}
+
+/// The reserve in words, with a lock. The lock that opens on the moment is the one beside the price;
+/// this one and the words simply swap.
 private struct ReserveBlock: View {
     let line: DetailCopy.ReserveLine
     let status: ReserveStatus
@@ -212,8 +260,6 @@ private struct ReserveBlock: View {
             Image(systemName: ReserveLock.symbol(for: status))
                 .font(.title3)
                 .foregroundStyle(status == .met ? BlockColor.reserveMet : BlockColor.ink2)
-                .symbolGradient()
-                .contentTransition(lockTransition)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(line.headline).font(.subheadline.bold()).foregroundStyle(BlockColor.ink)
@@ -230,12 +276,5 @@ private struct ReserveBlock: View {
         .accessibilityIdentifier("detail.reserve")
     }
 
-    /// Magic Replace on iOS and macOS 26: the lock keeps its body and only the shackle lifts. Down and
-    /// up before that. None with Reduce Motion.
-    private var lockTransition: ContentTransition {
-        if reduceMotion { return .identity }
-        if #available(iOS 26, macOS 26, *) { return .symbolEffect(.replace.magic(fallback: .downUp)) }
-        return .symbolEffect(.replace.downUp)
-    }
 
 }

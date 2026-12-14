@@ -207,7 +207,7 @@ struct SkeletonRow: View {
 
     @ViewBuilder private func photo(_ size: CGSize?) -> some View {
         if let size {
-            PhotoPlaceholder()
+            PhotoPlaceholder(isLoading: true)
                 .frame(width: size.width, height: size.height)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .overlay { outline(RoundedRectangle(cornerRadius: 8, style: .continuous)) }

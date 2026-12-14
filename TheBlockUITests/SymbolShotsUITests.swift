@@ -55,6 +55,8 @@ final class SymbolShotsUITests: XCTestCase {
             if left < 20 { left -= 1 } else if frame % 6 == 0, banner.exists { left -= 1 }
         }
         XCTAssertTrue(banner.exists, "The rival should answer")
+        // Stay on screen while the lock beside the price opens, 1.5 s after the reply.
+        pause(4)
     }
 
     /// The LIVE badges breathe on the list.
@@ -62,6 +64,25 @@ final class SymbolShotsUITests: XCTestCase {
         launchApp([])
         pause(1)
         burst("live", count: 24)
+    }
+
+    /// The paint chips breathe while photos load on a slow network, then the photos fade in. Then a
+    /// lot's gallery, where the big chip breathes until its photo arrives.
+    func testPhotoChipBreathesWhileLoading() throws {
+        launchApp(["-networkProfile", "realistic", "-photoDelayMs", "5000"])
+        burst("photo-loading", count: 16)
+        try openFirstLot()
+        burst("photo-loading-detail", count: 12)
+    }
+
+    /// With every photo failing, the chip is still and the gallery shows "Photo unavailable".
+    func testFailedPhotoStaysStill() throws {
+        launchApp(["-failPhotos"])
+        pause(2)
+        burst("photo-failed", count: 6)
+        try openFirstLot()
+        pause(2)
+        burst("photo-failed-detail", count: 6)
     }
 
     // MARK: Helpers
