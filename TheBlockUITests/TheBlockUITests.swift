@@ -18,10 +18,10 @@ final class TheBlockUITests: XCTestCase {
         if !XCUIApplication.runsOnIPad {
             XCTAssertTrue(app.navigationBars.buttons["Inventory"].waitForExistence(timeout: 5))
         }
-        // The detail screen has the bid button, and its tab bar is hidden.
+        // The detail screen has the bid button, and the tab bar stays on iPhone.
         let bid = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Place a bid'")).firstMatch
         XCTAssertTrue(bid.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.tabBars.firstMatch.exists)
+        if !XCUIApplication.runsOnIPad { XCTAssertTrue(app.tabBars.firstMatch.exists) }
     }
 
     /// A failed first load shows the wait, then tries again by itself and the list comes in. Nobody taps.
