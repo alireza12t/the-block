@@ -5,6 +5,9 @@ import Foundation
 struct BidResultBanner: Identifiable, Equatable {
     enum Kind: Equatable { case success, problem }
 
+    /// How long a success banner stays on the detail screen before it closes by itself.
+    static let successLifetime: Duration = .seconds(3)
+
     let id = UUID()
     let kind: Kind
     let message: String
