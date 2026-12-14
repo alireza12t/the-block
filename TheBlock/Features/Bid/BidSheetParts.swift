@@ -190,6 +190,8 @@ struct BidConfirmRow: View {
                         // Draws on with iOS and macOS 26, appears with 18. Plain with Reduce Motion.
                         if reduceMotion {
                             check
+                        } else if #available(iOS 26, macOS 26, *) {
+                            check
                         } else {
                             check.transition(.symbolEffect(.appear))
                         }
@@ -223,9 +225,16 @@ struct BidConfirmRow: View {
 
 extension BidConfirmRow {
     fileprivate var check: some View {
-        Image(systemName: "checkmark.circle.fill")
+        Image(systemName: checkSymbol)
             .symbolDraw()
             .accessibilityHidden(true)
+    }
+
+    /// On iOS and macOS 26 the outline check, whose circle and tick visibly draw on. The filled one
+    /// only fades in, since its tick is a cut-out. Filled before 26, as it was.
+    private var checkSymbol: String {
+        if #available(iOS 26, macOS 26, *) { return "checkmark.circle" }
+        return "checkmark.circle.fill"
     }
 }
 

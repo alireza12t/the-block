@@ -178,7 +178,7 @@ struct OutbidBanner: View {
                 HStack(alignment: .center, spacing: 10) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .padding(.top, isTight ? 0 : 12)
-                        .symbolBounce(value: alerts.map(\.id))
+                        .symbolAttention(value: alerts.map(\.id))
                         .accessibilityHidden(true)
                     if isTight {
                         tightContent
