@@ -103,6 +103,8 @@ struct InventoryView: View {
         .safeAreaInset(edge: .top, spacing: 0) { if pinsHeader { header(results) } }
         .searchable(text: $query.searchText, placement: searchPlacement, prompt: "Make, model, VIN or lot")
         .searchFocused($searchFocused)
+        // Scrolling the results closes the keyboard, so the rows aren't hidden behind it.
+        .scrollDismissesKeyboard(.immediately)
         .refreshable {
             await store.refresh()
             refreshFailed = store.refreshError != nil
