@@ -191,8 +191,6 @@ struct AppShell: View {
                 NavigationStack(path: $inventoryPath) {
                     withBanner(InventoryView(mode: .push(open: { id in pushFromRow(id, onto: &inventoryPath) }), query: $inventoryQuery, showFilters: $showFilters))
                         .toolbar { settingsButton }
-                        // The lot screen hides the tab bar. Ask for it back on the list, because a
-                        // zoom back (or a swipe that lands it) can otherwise leave it hidden.
                         .toolbar(.visible, for: .tabBar)
                         .navigationDestination(for: Vehicle.ID.self) { id in
                             withBanner(VehicleDetailHost(vehicle: store.vehicle(withID: id), stack: .inventory), onScreen: id)

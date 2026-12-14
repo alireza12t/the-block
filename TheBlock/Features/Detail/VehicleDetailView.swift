@@ -64,7 +64,6 @@ struct VehicleDetailView: View {
         // The big title below the photo says it, so the bar stays empty.
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
         #else
         .navigationTitle(vehicle.nameWithTrim)
         #endif

@@ -22,6 +22,7 @@ enum BrowsingView: String, CaseIterable, Sendable {
 ///     -noAutoRetry                 a failed first load waits for the Retry button instead of trying again by itself
 ///     -failFirstLoads 1            the first N loads fail as if the server didn't answer
 ///     -failPhotos                  every photo fails to load, so the paint chips and "Photo unavailable" show
+///     -photoDelayMs 4000           every photo takes this long to arrive, so the loading chip can be seen
 struct LaunchConfiguration: Equatable, Sendable {
     var networkProfile: NetworkProfile?
     var rivalEnabled: Bool?
@@ -34,6 +35,7 @@ struct LaunchConfiguration: Equatable, Sendable {
     var noAutoRetry = false
     var failFirstLoads = 0
     var failPhotos = false
+    var photoDelayMs: Int?
 
     init() {}
 
@@ -59,6 +61,7 @@ struct LaunchConfiguration: Equatable, Sendable {
         noAutoRetry = arguments.contains("-noAutoRetry")
         failFirstLoads = value(after: "-failFirstLoads").flatMap(Int.init) ?? 0
         failPhotos = arguments.contains("-failPhotos")
+        photoDelayMs = value(after: "-photoDelayMs").flatMap(Int.init)
         #endif
     }
 

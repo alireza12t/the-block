@@ -159,7 +159,7 @@ Known issues:
 - More polish on the small findings left in the QA report.
 - Performance numbers on a real device, and a run on macOS 15 and 26.
 - A recorded VoiceOver pass on every screen.
-- A second pass on the SF Symbols 7 effects. What ships is a first pass: a check that draws in, a lock that opens, an outbid wiggle and a breathing LIVE icon. With more time I would use them more deliberately: Variable Draw for progress like time left (the stock hourglass and timer symbols have no draw data, so that needs a custom symbol), richer Draw On reveals, and fewer, better placed effects.
+- A custom SF Symbol with draw data for time left, so the countdown could use Variable Draw. On iOS 26.2 the stock hourglass, timer, clock and stopwatch have none (probed in [docs/qa/shots/symbols2](docs/qa/shots/symbols2)), so the countdown ring stays. The same goes for a custom lock pair, so the reserve lock gets a true Magic Replace (the stock pair falls back to down and up), and a check of the effects on a real iOS 26 phone.
 
 ## Extras
 
@@ -230,7 +230,7 @@ Animations use the tokens in `Motion.swift`, and each one has a Reduce Motion an
 | `ambient` | 1.4 s | The skeleton sweep only, stops when the list loads |
 | `roll` / `photoFade` / `clockStep` | 300 ms / 200 ms / 1 s linear | Price digits rolling, a photo fading in, the countdown ring |
 
-SF Symbols effects are small: a checkmark draws on (iOS and macOS 26 only, a plain symbol before), the outbid warning bounces once, the Live dot pulses, and the status icon swaps with a replace effect. All of them stay still with Reduce Motion.
+SF Symbols effects are few, one per moment, each where it is on screen and still: the bid banner's check draws on after the sheet closes (iOS and macOS 26, a plain check before), the outbid warning wiggles (a bounce before 26), the reserve lock beside the price opens a beat after the reply, the LIVE radio waves fill in one by one, and the car on a paint chip breathes while its photo loads. All of them stay still with Reduce Motion, and none carries information the words don't. Clips are in [docs/qa/shots/symbols2](docs/qa/shots/symbols2).
 
 ### States gallery
 

@@ -177,6 +177,8 @@ struct OutbidBanner: View {
             } else {
                 HStack(alignment: .center, spacing: 10) {
                     Image(systemName: "exclamationmark.triangle.fill")
+                        // Bigger than the words, so the wiggle reads at a glance.
+                        .font(.title3)
                         .padding(.top, isTight ? 0 : 12)
                         .symbolAttention(value: alerts.map(\.id))
                         .accessibilityHidden(true)

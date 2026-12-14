@@ -40,9 +40,17 @@ actor ImagePipeline {
 
     enum PipelineError: Error { case badStatus(Int), undecodable }
 
-    static let shared = LaunchConfiguration.current.failPhotos
-        ? ImagePipeline(fetch: { _ in throw URLError(.notConnectedToInternet) })
-        : ImagePipeline()
+    static let shared: ImagePipeline = {
+        let config = LaunchConfiguration.current
+        if config.failPhotos { return ImagePipeline(fetch: { _ in throw URLError(.notConnectedToInternet) }) }
+        if let delay = config.photoDelayMs {
+            return ImagePipeline(fetch: { url in
+                try await Task.sleep(for: .milliseconds(delay))
+                return try await ImagePipeline.networkFetch(url)
+            })
+        }
+        return ImagePipeline()
+    }()
 
     /// 50 MB in memory, 300 MB on disk. Call once at launch.
     static func configureURLCache() {
