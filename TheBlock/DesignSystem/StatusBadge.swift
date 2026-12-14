@@ -73,8 +73,8 @@ struct StatusBadge: View {
         HStack(spacing: 4) {
             Image(systemName: kind.symbol)
                 .imageScale(.small)
-                .symbolDraw(isEnabled: kind == .winning || kind == .won)
-                .symbolPulse(isActive: kind == .live)
+                .symbolDraw(isEnabled: kind == .winning || kind == .won, trigger: kind)
+                .symbolLive(isActive: kind == .live)
             // One line, so a narrow column shrinks the word a little instead of breaking "WINNING" in two.
             // The big text sizes may wrap between words.
             Text(label)

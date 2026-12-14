@@ -151,6 +151,9 @@ private struct StandingBlock: View {
             Image(systemName: symbol)
                 .font(.title3)
                 .foregroundStyle(tint)
+                .symbolGradient()
+                // The check draws on each time the buyer takes the lead (iOS and macOS 26).
+                .symbolDraw(isEnabled: standing.tone == .winning, trigger: standing.tone)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(standing.headline).font(.headline).foregroundStyle(headlineColor)
@@ -209,7 +212,8 @@ private struct ReserveBlock: View {
             Image(systemName: ReserveLock.symbol(for: status))
                 .font(.title3)
                 .foregroundStyle(status == .met ? BlockColor.reserveMet : BlockColor.ink2)
-                .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace.downUp))
+                .symbolGradient()
+                .contentTransition(lockTransition)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(line.headline).font(.subheadline.bold()).foregroundStyle(BlockColor.ink)
@@ -224,6 +228,14 @@ private struct ReserveBlock: View {
         .background(BlockColor.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("detail.reserve")
+    }
+
+    /// Magic Replace on iOS and macOS 26: the lock keeps its body and only the shackle lifts. Down and
+    /// up before that. None with Reduce Motion.
+    private var lockTransition: ContentTransition {
+        if reduceMotion { return .identity }
+        if #available(iOS 26, macOS 26, *) { return .symbolEffect(.replace.magic(fallback: .downUp)) }
+        return .symbolEffect(.replace.downUp)
     }
 
 }
