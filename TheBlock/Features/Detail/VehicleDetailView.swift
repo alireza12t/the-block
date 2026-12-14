@@ -15,6 +15,7 @@ struct VehicleDetailView: View {
 
     @Environment(AuctionStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverOn
     #if os(iOS)
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     #endif
@@ -80,6 +81,13 @@ struct VehicleDetailView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             if let banner = bidFlow.banner {
                 BidResultBannerView(banner: banner) { bidFlow.dismissBanner() }
+                    // A placed bid's banner closes by itself after 3 s. A problem stays until the
+                    // buyer closes it, and so does everything while VoiceOver is on, so it can be read.
+                    .task(id: banner.id) {
+                        guard banner.kind == .success, !voiceOverOn else { return }
+                        try? await Task.sleep(for: BidResultBanner.successLifetime)
+                        if !Task.isCancelled, bidFlow.banner?.id == banner.id { bidFlow.dismissBanner() }
+                    }
                     .frame(maxWidth: 640)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
