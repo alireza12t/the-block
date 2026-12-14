@@ -57,11 +57,11 @@ private struct WiggleContent<Content: View, V: Equatable>: View {
 
     var body: some View {
         content
-            .symbolEffect(.wiggle, value: wiggles)
+            .symbolEffect(.wiggle.byLayer, options: .repeat(3), value: wiggles)
             .onChange(of: value) { wiggles += 1 }
             // Once the banner has slid in, so the wiggle isn't lost in the slide.
             .task {
-                try? await Task.sleep(for: .milliseconds(300))
+                try? await Task.sleep(for: .milliseconds(700))
                 wiggles += 1
             }
     }
@@ -88,7 +88,7 @@ private struct BreathingContent<Content: View>: View {
 
     var body: some View {
         content
-            .symbolEffect(.breathe.plain, isActive: isActive && onScreen)
+            .symbolEffect(.breathe.pulse, isActive: isActive && onScreen)
             .onScrollVisibilityChange(threshold: 0.1) { onScreen = $0 }
     }
 }
@@ -144,11 +144,11 @@ private struct DrawOnContent<Content: View>: View {
         ZStack {
             content.hidden()
             if drawn {
-                content.transition(.symbolEffect(.drawOn.byLayer, options: .speed(0.7)))
+                content.transition(.symbolEffect(.drawOn.byLayer, options: .speed(0.5)))
             }
         }
         .task {
-            try? await Task.sleep(for: .milliseconds(250))
+            try? await Task.sleep(for: .milliseconds(600))
             withAnimation { drawn = true }
         }
     }
