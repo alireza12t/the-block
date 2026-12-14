@@ -138,11 +138,18 @@ private struct DrawOnContent<Content: View>: View {
     @State private var drawn = false
 
     var body: some View {
-        content
-            .symbolEffect(.drawOn, isActive: !drawn)
-            .task {
-                try? await Task.sleep(for: .milliseconds(80))
-                drawn = true
+        // The symbol is inserted with the Draw On transition, so it always draws in, once the
+        // view around it (a sheet button or banner that is itself springing in) has settled.
+        // The hidden copy keeps the space, so nothing moves when the drawn one arrives.
+        ZStack {
+            content.hidden()
+            if drawn {
+                content.transition(.symbolEffect(.drawOn.byLayer, options: .speed(0.7)))
             }
+        }
+        .task {
+            try? await Task.sleep(for: .milliseconds(250))
+            withAnimation { drawn = true }
+        }
     }
 }
