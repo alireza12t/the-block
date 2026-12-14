@@ -6,12 +6,17 @@ A native SwiftUI auction app for dealers who buy cars. It runs on iPhone, iPad a
 
 Demo on an iPhone 17 simulator (iOS 26.2): browse, search B-0040, bid, the rival outbids, then My bids. [MP4 version](docs/design-system/demo.mp4).
 
+### Learning material
+
+Before building, I learned the domain from two short pages: [Car auctions, explained simply](https://claude.ai/artifact/7i5XadaMyfDjUeWUdjpCLY), an animated explainer, and [Car auction basics](https://claude.ai/artifact/Y3HTxCMsSGtjA7rWUnbavw), a written primer. Both are listed in [docs/learning/](docs/learning/README.md).
+
 The original challenge text is in [docs/CHALLENGE.md](docs/CHALLENGE.md).
 
 Version 1.0.0 (1).
 
 ## Contents
 
+- [Learning material](#learning-material)
 - [How to Run](#how-to-run)
 - [Time Spent](#time-spent)
 - [Assumptions and Scope](#assumptions-and-scope)
@@ -20,7 +25,7 @@ Version 1.0.0 (1).
 - [Notable Decisions](#notable-decisions)
 - [Testing](#testing)
 - [What I'd Do With More Time](#what-id-do-with-more-time)
-- [Extras](#extras): design system, modules, motion, states gallery, demo tips, how AI was used, learning material, project docs
+- [Extras](#extras): design system, modules, motion, states gallery, demo tips, how AI was used, project docs
 
 ## How to Run
 
@@ -279,10 +284,6 @@ A step-by-step script for a hands-on pass is in [docs/qa/MANUAL-TEST.md](docs/qa
 ### How AI was used
 
 AI coding agents did most of the building and testing in parallel while I planned, reviewed and made the calls. [docs/WORKFLOW.md](docs/WORKFLOW.md) is the timestamped working log of the whole build, including which reviews failed.
-
-### Learning material
-
-Before building, I learned the domain from two short pages: [Car auctions, explained simply](https://claude.ai/artifact/7i5XadaMyfDjUeWUdjpCLY), an animated explainer, and [Car auction basics](https://claude.ai/artifact/Y3HTxCMsSGtjA7rWUnbavw), a written primer. Both are listed in [docs/learning/](docs/learning/README.md).
 
 ### Project docs
 
