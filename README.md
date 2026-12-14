@@ -2,9 +2,9 @@
 
 A native SwiftUI auction app for dealers who buy cars. It runs on iPhone, iPad and Mac from one codebase. You browse 200 vehicles, judge a car, place a bid, get outbid by a simulated rival, buy now, and track it all in My bids.
 
-<a href="docs/design-system/demo.mp4"><img src="docs/design-system/demo.gif" width="300" alt="Demo: browse the list, open lot B-0040, place a bid, get outbid by the simulated rival, then open My bids"></a>
+<a href="docs/design-system/demo.mp4"><img src="docs/design-system/demo.gif" width="300" alt="Demo: photos load on the list, open lot A-0003, bid $10,400, the rival outbids at $10,500 and meets the reserve, then My bids"></a>
 
-Demo on an iPhone 17 simulator (iOS 26.2): browse, search B-0040, bid, the rival outbids, then My bids. [MP4 version](docs/design-system/demo.mp4).
+Demo on an iPhone 17 simulator (iOS 26.2): photos load, open A-0003, bid $10,400 and win, the rival answers $10,500 and the reserve lock opens, then My bids. [MP4 version](docs/design-system/demo.mp4).
 
 ### Learning material
 
